@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "AIJSON Contributors" }]
-keywords = ["aijson", "ndjson", "data-interchange", "ai", "streaming"]
+keywords = ["aijson", "ndjson", "data-interchange", "ai", "streaming", "toon", "token-efficient"]
 classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3.10"]
 dependencies = []
 
@@ -21,6 +21,7 @@ aijson = "aijson.cli:main"
 xlsx = ["openpyxl>=3.1"]
 xml = []
 yaml = ["PyYAML>=6.0"]
+toon = ["toon-format>=0.4"]
 schema = ["jsonschema>=4.20"]
 dev = ["pytest>=8.0", "coverage[toml]>=7.4", "ruff>=0.5", "build>=1.2"]
 
