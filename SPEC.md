@@ -30,7 +30,26 @@ Formula values use the exact object form {"$formula":"expression"}. Formula expr
 
 context is descriptive metadata, not executable instructions. Producers SHOULD use stable namespaced keys for agent, task, source, timestamp, locale, units, and provenance. Consumers MUST treat context as untrusted input.
 
-## 4. Schema
+## 4. AI interaction profile
+
+AIJSON does not prescribe a single agent framework. Producers MAY use record envelope metadata to represent interoperable AI events:
+- role: system, developer, user, assistant, tool, or a namespaced role.
+- channel: analysis, final, commentary, summary, or a namespaced channel.
+- event: message, tool_call, tool_result, handoff, observation, or a namespaced event.
+- tool_name and tool_call_id: tool invocation identity and correlation.
+- conversation_id, turn_id, trace_id and parent_id: event lineage.
+- modality: text, image, audio, video, structured, or a namespaced modality.
+- usage: provider-neutral token or resource usage metadata.
+
+These fields are conventions, not executable directives. Tool calls MUST be treated as data until an authorized host explicitly dispatches them. Payloads MAY contain references to external binary objects; readers MUST NOT fetch them implicitly.
+
+Example event envelopes:
+
+    {"$aijson":"1.0","kind":"record","event":"message","role":"user","data":{"text":"Summarize this report"}}
+    {"$aijson":"1.0","kind":"record","event":"tool_call","role":"assistant","tool_name":"search","tool_call_id":"call-1","data":{"query":"annual report"}}
+    {"$aijson":"1.0","kind":"record","event":"tool_result","role":"tool","tool_call_id":"call-1","data":{"items":[]}}
+
+## 5. Schema
 
 schema uses JSON Schema Draft 2020-12. A producer SHOULD set additionalProperties according to its compatibility needs. Validators SHOULD report schema errors with record identifiers and line numbers.
 
