@@ -1,0 +1,10 @@
+{
+  "id": "resp_fixture_001",
+  "object": "response",
+  "model": "gpt-4.1-mini",
+  "status": "completed",
+  "output": [{"id": "msg_fixture", "type": "message", "role": "assistant",
+    "content": [{"type": "output_text", "text": "Responses API fixture."}]}],
+  "usage": {"input_tokens": 10, "output_tokens": 4, "total_tokens": 14},
+  "metadata": {"trace_fixture": "compat"}
+}

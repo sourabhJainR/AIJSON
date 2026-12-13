@@ -1,0 +1,15 @@
+{
+  "id": "chatcmpl-fixture-001",
+  "object": "chat.completion",
+  "created": 1735689600,
+  "model": "gpt-4o-mini",
+  "choices": [{"index": 0, "finish_reason": "stop", "message": {
+    "role": "assistant",
+    "content": [{"type": "text", "text": "A fixture response."},
+                {"type": "image_url", "image_url": {"url": "https://example.invalid/image.png"}}],
+    "refusal": null
+  }}],
+  "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17},
+  "system_fingerprint": "fp_fixture",
+  "service_tier": "default"
+}

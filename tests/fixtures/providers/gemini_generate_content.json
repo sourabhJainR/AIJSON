@@ -1,0 +1,10 @@
+{
+  "candidates": [{"content": {"role": "model", "parts": [
+    {"text": "Gemini fixture."},
+    {"inlineData": {"mimeType": "audio/wav", "data": "AA=="}},
+    {"fileData": {"mimeType": "application/pdf", "fileUri": "gs://fixture/document.pdf"}}
+  ]}, "finishReason": "STOP"}],
+  "usageMetadata": {"promptTokenCount": 9, "candidatesTokenCount": 4, "totalTokenCount": 13},
+  "modelVersion": "gemini-fixture",
+  "promptFeedback": {"blockReason": "BLOCK_REASON_UNSPECIFIED"}
+}
