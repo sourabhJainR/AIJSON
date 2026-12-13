@@ -23,7 +23,7 @@ def iter_records(source: str | TextIO) -> Iterator[Record]:
     """Yield records from a path-like string containing AIJSON or an open text stream."""
     close = False
     if isinstance(source, str):
-        source = open(source, "r", encoding="utf-8")
+        source = open(source, "r", encoding="utf-8")  # noqa: SIM115
         close = True
     try:
         header_seen = False
