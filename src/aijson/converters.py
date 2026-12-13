@@ -220,16 +220,20 @@ def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") ->
 
 
 def convert(source: str | Path, source_format: str, target_format: str,
-            target: str | Path | None = None, **options: Any) -> Document | str | None:
-    """Convert supported interchange formats to/from AIJSON and tabular formats."""
+            target: str | Path | None = None, *,
+            source_options: dict[str, Any] | None = None,
+            target_options: dict[str, Any] | None = None) -> Document | str | None:
+    """Convert formats; source_options and target_options configure each adapter independently."""
     source_format, target_format = source_format.lower(), target_format.lower()
+    source_options = source_options or {}
+    target_options = target_options or {}
     readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx}
     writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx}
     if source_format == "aijson":
         from .codec import loads
         document = loads(Path(source).read_text(encoding="utf-8"))
     elif source_format in readers:
-        document = readers[source_format](source, **options)
+        document = readers[source_format](source, **source_options)
     else:
         raise ValueError(f"Unsupported source format: {source_format}")
     if target_format == "aijson":
@@ -241,4 +245,4 @@ def convert(source: str | Path, source_format: str, target_format: str,
         return result
     if target_format not in writers:
         raise ValueError(f"Unsupported target format: {target_format}")
-    return writers[target_format](document, target, **options)
+    return writers[target_format](document, target, **target_options)
