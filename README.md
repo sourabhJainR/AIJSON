@@ -1,6 +1,6 @@
 # AIJSON
 
-AIJSON is an AI-native, streaming-first data interchange format. It combines the portability of JSON, the record-oriented simplicity of NDJSON, typed values, explicit context, and deterministic formulas.
+AIJSON is an AI-native, streaming-first data interchange format. It combines the portability of JSON, the record-oriented simplicity of NDJSON, typed values, explicit context, and deterministic formulas. It can also convert to and from TOON for compact LLM-facing payloads.
 
 ## Design goals
 
@@ -8,7 +8,7 @@ AIJSON is an AI-native, streaming-first data interchange format. It combines the
 - One UTF-8 JSON object per line (JSONL framing) for streaming and append-friendly storage.
 - Explicit document, schema, record, context, and formula conventions.
 - Safe formula evaluation through a restricted expression AST; never Python `eval`.
-- Loss-aware import/export adapters for CSV, JSON, XML, and XLSX.
+- Conversion adapters for CSV, JSON, XML, XLSX, YAML, NDJSON and TOON.
 - Optional dependencies are isolated behind clear extras.
 
 ## Quick start
@@ -34,10 +34,43 @@ print(evaluate(restored.records[0].data["total"]["$formula"],
                restored.records[0].data))
 ```
 
-Install conversion extras as needed:
+## TOON and compact mode
+
+TOON (Token-Oriented Object Notation) is a compact, lossless encoding of JSON-shaped data. AIJSON uses the official Python implementation instead of maintaining a partial TOON parser.
+
+Install the optional adapter:
 
 ```bash
-pip install 'aijson[xlsx,xml,yaml]'
+pip install 'aijson[toon]'
+```
+
+Python:
+
+```python
+from aijson import from_toon, to_toon
+
+compact_text = to_toon(document, delimiter="\t")
+restored = from_toon(compact_text)
+```
+
+CLI conversions:
+
+```bash
+aijson convert source.csv --from csv --to toon --mode compact -o data.toon
+aijson convert data.toon --from toon --to aijson -o data.aijson
+aijson convert data.toon --from toon --to json --mode compact -o data.json
+```
+
+`--mode compact` selects tab-delimited TOON output or minified JSON output. TOON is most effective for arrays of objects with the same fields: the field list is declared once and reused for each row. The TOON encoder's delimiter and indentation options are configurable.
+
+**Important round-trip boundary:** TOON encodes the JSON data model, not the full AIJSON document envelope. The TOON adapter converts each record's `data` object. AIJSON document IDs, record IDs, schema, context, and envelope metadata are not included in a plain TOON export. Use native `.aijson` when those fields must be retained. Formula objects remain ordinary JSON objects in TOON and are never evaluated during conversion.
+
+TOON is not guaranteed to use fewer tokens for every shape. Deeply nested or irregular data may be smaller as compact JSON. Select the output mode based on measured size and tokenizer counts for the target model.
+
+## Install conversion extras
+
+```bash
+pip install 'aijson[xlsx,xml,yaml,toon]'
 ```
 
 ## AIJSON wire format
@@ -66,12 +99,12 @@ The initial evaluator supports numeric literals, field references, parentheses, 
 - `loads` / `dumps`: parse and serialize AIJSON.
 - `iter_records` / `write_records`: streaming APIs.
 - `validate`: validate record data against JSON Schema (optional `jsonschema` extra).
-- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`, `from_yaml`, `to_yaml`, `from_ndjson`, `to_ndjson`: format adapters. YAML requires the optional PyYAML extra.
-- `convert`: convenience conversion dispatcher.
+- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`, `from_yaml`, `to_yaml`, `from_ndjson`, `to_ndjson`, `from_toon`, `to_toon`: format adapters.
+- `convert`: convenience conversion dispatcher; supports `mode="compact"`.
 
 ## Conversion notes
 
-CSV and XLSX are tabular; nested values are JSON-encoded in cells and formulas are preserved as AIJSON formula objects only when explicitly represented as such. XML attributes and mixed content may not round-trip without a mapping policy. Converters expose explicit options and never silently execute spreadsheet formulas. XLSX support uses `openpyxl`; XML uses the standard library parser and rejects DTD/entity declarations.
+CSV and XLSX are tabular; nested values are JSON-encoded in cells and formulas are preserved as AIJSON formula objects only when explicitly represented as such. XML attributes and mixed content may not round-trip without a mapping policy. Spreadsheet formulas are never recalculated by the converter. XLSX support uses `openpyxl`; XML uses the standard library parser and rejects DTD/entity declarations. YAML uses PyYAML safe loading. TOON uses the optional `toon-format` package and preserves JSON values, but a plain TOON export does not retain AIJSON envelope metadata.
 
 ## Compatibility and stability
 
@@ -80,8 +113,8 @@ The 1.0 envelope is versioned independently from package releases. Unknown envel
 ## Development
 
 ```bash
-python -m pip install -e '.[dev,xlsx,xml,yaml]'
+python -m pip install -e '.[dev,xlsx,xml,yaml,toon]'
 pytest
 ```
 
-Validate and convert from the command line:\n\n```bash\naijson validate data.aijson\naijson convert source.csv --from csv --to aijson -o data.aijson\n```\n\nThe package is not yet published to PyPI; install from GitHub until the first release. See [SPEC.md](SPEC.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+The package is not yet published to PyPI; install from GitHub until the first release. See [SPEC.md](SPEC.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
