@@ -13,7 +13,7 @@ def test_openai_stream_yields_text_and_tool_argument_deltas():
     chunks = [
         {"choices": [{"delta": {"content": "hel"}, "finish_reason": None}]},
         {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1",
-          "function": {"name": "lookup", "arguments": "{\\"q\\""}}]}, "finish_reason": None}]}
+          "function": {"name": "lookup", "arguments": '{"q"'}}]}, "finish_reason": None}]}
     ]
     events = list(from_stream("openai", chunks))
     assert events[0]["content"][0]["text"] == "hel"
