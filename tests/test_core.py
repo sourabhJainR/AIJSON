@@ -63,3 +63,39 @@ def test_xml_rejects_entities():
     from aijson import from_xml
     with pytest.raises(ValueError):
         from_xml('<!DOCTYPE x [<!ENTITY e "bad">]><x>&e;</x>')
+
+
+def test_provider_neutral_event_envelope_round_trip():
+    event = {
+        "type": "tool_call",
+        "id": "evt-2",
+        "actor": {"type": "assistant"},
+        "conversation_id": "conv-1",
+        "turn_id": "turn-1",
+        "parent_event_id": "evt-1",
+        "tool": {"name": "catalog.search", "call_id": "call-1"},
+        "status": "requested",
+    }
+    source = (
+        '{"$aijson":"1.0","kind":"document","id":"conv-1"}\\n'
+        + __import__("json").dumps({
+            "$aijson": "1.0", "kind": "record", "id": "evt-2",
+            "event": event, "data": {"query": "AIJSON"}
+        }) + "\\n"
+    )
+    decoded = loads(source)
+    assert decoded.records[0].metadata["event"] == event
+    assert loads(dumps(decoded)).records[0].metadata["event"] == event
+
+
+def test_event_schema_accepts_canonical_message():
+    import json
+    from pathlib import Path
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(Path("schema/aijson-event-1.0.schema.json").read_text())
+    event = {
+        "type": "message",
+        "actor": {"type": "user"},
+        "content": [{"type": "text", "text": "hello"}],
+    }
+    jsonschema.Draft202012Validator(schema).validate(event)
