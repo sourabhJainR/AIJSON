@@ -15,7 +15,7 @@ def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
         msg = choice.get("message") or {}
         role = msg.get("role", "assistant")
         content = msg.get("content")
-        if isinstance(content, str) and content:
+        if role != "tool" and isinstance(content, str) and content:
             events.append(message(role, content, "openai"))
         if role == "tool":
             events.append(tool_result(msg.get("name", "tool"), msg.get("tool_call_id", ""), content, "openai"))
