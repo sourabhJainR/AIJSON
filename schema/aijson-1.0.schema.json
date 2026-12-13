@@ -23,6 +23,7 @@
         "kind": { "const": "record" },
         "id": { "type": "string" },
         "context": { "type": "object" },
+        "event": { "$ref": "aijson-event-1.0.schema.json" },
         "data": { "type": "object" }
       },
       "additionalProperties": true
