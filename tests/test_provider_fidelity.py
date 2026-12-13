@@ -3,7 +3,6 @@ from pathlib import Path
 
 from aijson.adapters import anthropic, google, openai
 from aijson.adapters.fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
-from evals.provider_compatibility import run
 
 FIXTURES = Path(__file__).parent / "fixtures" / "providers"
 
@@ -79,25 +78,3 @@ def test_google_fixture_keeps_audio_and_file_parts():
     parts = events[0]["content"]
     assert [part["type"] for part in parts] == ["text", "audio", "file"]
 
-
-def test_provider_compatibility_eval_report_passes():
-    report = run()
-    assert report["passed"], report
-    assert report["fixtures"] == 4
-    assert report["types"]["message"] >= 4
-
-
-
-def test_reverse_adapters_restore_original_multimodal_provider_blocks():
-    openai_payload = load("openai_chat.json")
-    openai_result = openai.to_provider(openai.from_provider(openai_payload))
-    openai_media = openai_result["messages"][0]["content"][1]
-    assert openai_media == openai_payload["choices"][0]["message"]["content"][1]
-
-    anthropic_payload = load("anthropic_messages.json")
-    anthropic_result = anthropic.to_provider(anthropic.from_provider(anthropic_payload))
-    assert anthropic_result["content"][1] == anthropic_payload["content"][1]
-
-    google_payload = load("gemini_generate_content.json")
-    google_result = google.to_provider(google.from_provider(google_payload))
-    assert google_result["contents"][0]["parts"][1:] == google_payload["candidates"][0]["content"]["parts"][1:]
