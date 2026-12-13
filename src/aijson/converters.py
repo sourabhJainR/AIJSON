@@ -215,7 +215,7 @@ def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") ->
     worksheet = workbook.create_sheet(title=sheet[:31])
     worksheet.append(columns)
     for record in document.records:
-        worksheet.append([record.data.get(key) for key in columns])
+        worksheet.append([_cell(record.data.get(key)) for key in columns])
     workbook.save(target)
 
 
