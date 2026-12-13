@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aijson.dev/schema/1.0/aijson.schema.json",
+  "title": "AIJSON 1.0 envelope",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["$aijson", "kind"],
+      "properties": {
+        "$aijson": { "const": "1.0" },
+        "kind": { "const": "document" },
+        "id": { "type": "string" },
+        "schema": { "type": "object" },
+        "context": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": ["$aijson", "kind", "data"],
+      "properties": {
+        "$aijson": { "const": "1.0" },
+        "kind": { "const": "record" },
+        "id": { "type": "string" },
+        "context": { "type": "object" },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    {
+      "type": "object",
+      "required": ["$aijson", "kind"],
+      "properties": {
+        "$aijson": { "const": "1.0" },
+        "kind": { "const": "footer" },
+        "count": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    }
+  ]
+}
