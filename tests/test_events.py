@@ -53,3 +53,33 @@ def test_anthropic_and_google_adapters():
     assert [e["type"] for e in g] == ["message", "tool_call"]
     assert anthropic.to_provider(a)["content"][0]["text"] == "hi"
     assert google.to_provider(g)["contents"][0]["parts"][0]["text"] == "hi"
+
+
+def test_tool_results_convert_in_both_directions():
+    openai_events = openai.from_provider({"choices": [{"message": {
+        "role": "tool", "tool_call_id": "c1", "name": "search", "content": "{\\"ok\\":true}"
+    }}]})
+    assert openai_events[0]["type"] == "tool_result"
+    assert openai.to_provider(openai_events)["messages"][0]["role"] == "tool"
+
+    anthropic_events = anthropic.from_provider({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "a1", "content": {"ok": True}}
+    ]})
+    assert anthropic_events[0]["type"] == "tool_result"
+    assert anthropic.to_provider(anthropic_events)["content"][0]["type"] == "tool_result"
+
+    google_events = google.from_provider({"candidates": [{"content": {"role": "user", "parts": [
+        {"functionResponse": {"name": "search", "id": "g1", "response": {"ok": True}}}
+    ]}}]})
+    assert google_events[0]["type"] == "tool_result"
+    assert "functionResponse" in google.to_provider(google_events)["contents"][0]["parts"][0]
+
+
+def test_provider_registry_exposes_builtins():
+    from aijson.adapters import from_provider, get_adapter, to_provider
+    assert get_adapter("OpenAI") is openai
+    canonical = from_provider("anthropic", {"role": "assistant", "content": [
+        {"type": "text", "text": "hello"}
+    ]})
+    assert canonical[0]["type"] == "message"
+    assert to_provider("google", canonical)["contents"][0]["parts"][0]["text"] == "hello"
