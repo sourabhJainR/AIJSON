@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from ._common import message, tool_call, tool_result, usage_event
-from .fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
+from .fidelity import normalize_content_part, preserve_unknown_fields, provider_content_part, restore_unknown_fields
 
 
 def _append_content(events: list[dict[str, Any]], role: str, content: Any) -> None:
@@ -63,7 +63,7 @@ def to_provider(events: list[dict[str, Any]], *, api: str = "chat_completions") 
             role = (event.get("actor") or {}).get("type", "assistant")
             parts = event.get("content", [])
             text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
-            media = [p for p in parts if p.get("type") != "text"]
+            media = [provider_content_part(p, "openai") for p in parts if p.get("type") != "text"]
             messages.append({"role": role, "content": text if not media else
                              ([{"type": "text", "text": text}] if text else []) + media})
         elif event.get("type") == "tool_result":
