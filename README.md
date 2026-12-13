@@ -14,7 +14,7 @@ AIJSON is an AI-native, streaming-first data interchange format. It combines the
 ## Quick start
 
 ```bash
-pip install aijson
+pip install git+https://github.com/sourabhJainR/AIJSON.git
 ```
 
 ```python
@@ -66,7 +66,7 @@ The initial evaluator supports numeric literals, field references, parentheses, 
 - `loads` / `dumps`: parse and serialize AIJSON.
 - `iter_records` / `write_records`: streaming APIs.
 - `validate`: validate record data against JSON Schema (optional `jsonschema` extra).
-- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`: format adapters.
+- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`, `from_yaml`, `to_yaml`: format adapters. YAML requires the optional PyYAML extra.
 - `convert`: convenience conversion dispatcher.
 
 ## Conversion notes
@@ -84,4 +84,4 @@ python -m pip install -e '.[dev,xlsx,xml,yaml]'
 pytest
 ```
 
-See [SPEC.md](SPEC.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+Validate and convert from the command line:\n\n```bash\naijson validate data.aijson\naijson convert source.csv --from csv --to aijson -o data.aijson\n```\n\nThe package is not yet published to PyPI; install from GitHub until the first release. See [SPEC.md](SPEC.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
