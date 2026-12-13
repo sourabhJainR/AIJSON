@@ -48,12 +48,8 @@ def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any
                     result[{"file_uri": "uri", "fileUri": "uri", "mimeType": "mime_type"}.get(key, key)] = file_value[key]
     else:
         return None
-    known = {"type", "text", "image_url", "source", "data", "uri", "mime_type", "mimeType",
-             "media_type", "inlineData", "input_audio", "audio", "format", "transcript",
-             "video", "timestamp", "file_data", "fileData", "file_uri", "fileUri", "name"}
-    unknown = {k: deepcopy(v) for k, v in part.items() if k not in known}
-    if unknown:
-        result["extensions"] = {p: unknown}
+    # Keep the original provider block so nested provider-only fields are not discarded.
+    result.setdefault("extensions", {})[p] = {"raw_part": deepcopy(part)}
     return result
 
 
