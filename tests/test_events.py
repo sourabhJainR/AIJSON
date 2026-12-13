@@ -36,7 +36,7 @@ def test_openai_round_trip_message_and_tool():
     provider = openai.to_provider(canonical)
     restored = openai.from_provider({"choices": [{"message": {
         "role": "assistant", "content": "hello", "tool_calls": [
-            {"id": "c1", "function": {"name": "search", "arguments": "{\\"q\\":\\"AI\\"}"}}
+            {"id": "c1", "function": {"name": "search", "arguments": '{"q":"AI"}'}}
         ]}}]})
     assert provider["messages"][0]["content"] == "hello"
     assert [e["type"] for e in restored] == ["message", "tool_call"]
