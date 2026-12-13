@@ -108,3 +108,11 @@ The Python adapter supports TOON through the optional toon-format dependency. TO
 ## 10. Versioning and conformance
 
 The $aijson value identifies the wire-format version. Additive optional fields and namespaced event/content types are backward-compatible. Changes that alter the meaning or required structure of existing fields require a new incompatible version. Consumers MUST ignore unknown optional fields and MUST reject unsupported major versions. See CONFORMANCE.md for requirements.
+
+## 11 Canonical event-first architecture
+
+AIJSON implementations SHOULD treat the interaction event model as the primary application interchange contract. Structured business data remains supported as event payloads and as standalone records; converters are projections and import/export tools, not competing canonical models. An interaction stream is a sequence of records whose `event` member carries the canonical event. The `data` member carries application payload and MUST NOT be treated as executable instructions.
+
+SDKs MUST expose typed event construction and validation. Provider adapters MUST translate both directions between provider-native payloads and canonical events where the source/target concepts are representable. Lossy fields MUST be retained in namespaced extensions or reported. Provider adapters MUST NOT call provider APIs, dispatch tools or execute content; they are pure data transformations.
+
+The Python reference SDK exposes `AIEvent`, `Actor`, `ContentPart`, `Tool`, `validate_event` and `validate_events`. Provider-neutral JSON adapters are provided for OpenAI Chat Completions/Responses-shaped payloads, Anthropic Messages-shaped payloads and Google Gemini generateContent-shaped payloads. TypeScript and Rust reference SDKs implement event validation and AIJSON event-stream serialization. Shared test vectors are published under `conformance/vectors`.
