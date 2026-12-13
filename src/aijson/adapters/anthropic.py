@@ -1,14 +1,12 @@
 """Adapters for Anthropic Messages payloads."""
 from __future__ import annotations
 
-from typing import Any
-
 from ._common import message, tool_call, tool_result, usage_event
 from .fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
 
 
-def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = []
+def from_provider(payload: dict) -> list[dict]:
+    events: list[dict] = []
     parts = []
     for block in payload.get("content") or []:
         kind = block.get("type")
@@ -32,7 +30,7 @@ def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
         {"id", "type", "role", "model", "content", "stop_reason", "stop_sequence", "usage"}, "anthropic")
 
 
-def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
+def to_provider(events: list[dict]) -> dict:
     role, content = "assistant", []
     for event in events:
         if event.get("type") == "message":
