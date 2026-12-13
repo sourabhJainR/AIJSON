@@ -27,6 +27,7 @@ from .converters import (
     to_yaml,
 )
 from .models import Document, FORMAT_VERSION, Record
+from .token_selection import FormatCandidate, FormatSelection, select_format
 from .validation import SchemaValidationError, validate
 
 __all__ = [
@@ -34,5 +35,6 @@ __all__ = [
     "SchemaValidationError", "validate", "dumps", "loads", "iter_encode",
     "iter_records", "write_records", "convert", "from_csv", "to_csv",
     "from_json", "to_json", "from_xml", "to_xml", "from_xlsx", "to_xlsx",
+    "FormatCandidate", "FormatSelection", "select_format",
     "from_yaml", "to_yaml", "from_ndjson", "to_ndjson", "from_toon", "to_toon",
 ]

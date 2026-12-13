@@ -67,6 +67,50 @@ aijson convert data.toon --from toon --to json --mode compact -o data.json
 
 TOON is not guaranteed to use fewer tokens for every shape. Deeply nested or irregular data may be smaller as compact JSON. Select the output mode based on measured size and tokenizer counts for the target model.
 
+## Automatic token-aware format selection
+
+AIJSON can compare compact JSON, tab-delimited TOON, and NDJSON using the tokenizer for the destination model. It selects the candidate with the lowest measured token count; it does not use file size or character count as a proxy.
+
+Install both optional extras:
+
+```bash
+pip install 'aijson[toon,tokenizer]'
+```
+
+CLI:
+
+```bash
+aijson select-format records.aijson --from aijson --model gpt-4o -o records.optimized
+```
+
+The selected representation is written to the output file (or stdout). A token-count report for all candidates is printed to stderr. The CLI uses `tiktoken.encoding_for_model`; unsupported model identifiers fail with a clear error instead of falling back to an estimate.
+
+Python:
+
+```python
+from aijson import loads, select_format
+
+document = loads(open("records.aijson", encoding="utf-8").read())
+selection = select_format(document, target_model="gpt-4o")
+print(selection.format, selection.token_count)
+print(selection.content)
+print(selection.report())
+```
+
+For Anthropic, Google, local models, or any tokenizer not mapped by tiktoken, pass a model-specific token counter:
+
+```python
+selection = select_format(
+    document,
+    target_model="provider/model-id",
+    tokenizer=lambda text: len(provider_tokenizer.encode(text)),
+)
+```
+
+The callback must count the exact candidate text with the target model's tokenizer. Provider tokenization APIs can be used where available. This keeps provider-specific tokenizer dependencies outside the AIJSON core.
+
+**Data boundary:** selection compares the record payload representations. As with the existing plain TOON/JSON/NDJSON converters, document IDs, schema, context, record IDs and envelope metadata are not preserved in these exports. Keep native AIJSON when that envelope information is required. The selected format is a transport optimization, not a change to the AIJSON canonical data model.
+
 ## Install conversion extras
 
 ```bash
