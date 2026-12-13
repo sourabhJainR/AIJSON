@@ -18,18 +18,23 @@ def test_multimodal_parts_preserve_image_audio_video_and_file_references():
         ("openai", {"type": "input_audio", "input_audio": {"data": "AA==", "format": "wav"}}, "audio"),
         ("openai", {"type": "video", "video": {"uri": "https://example.invalid/v.mp4", "timestamp": "00:00:01"}}, "video"),
         ("google", {"fileData": {"mimeType": "application/pdf", "fileUri": "gs://bucket/a.pdf"}}, "file"),
-        ("anthropic", {"type": "image", "source": {"media_type": "image/png", "data": "AA=="}}, "image"),
+        ("anthropic", {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA=="}}, "image"),
         ("google", {"inlineData": {"mimeType": "audio/wav", "data": "AA=="}}, "audio"),
     ]
     for provider, part, expected in cases:
         normalized = normalize_content_part(provider, part)
         assert normalized["type"] == expected
+        assert normalized["extensions"][provider]["raw_part"] == part
 
 
 def test_multimodal_payload_is_inert_and_keeps_media_reference():
-    part = normalize_content_part("google", {"fileData": {
-        "mimeType": "application/pdf", "fileUri": "gs://bucket/doc.pdf"}})
-    assert part == {"type": "file", "mime_type": "application/pdf", "uri": "gs://bucket/doc.pdf"}
+    source = {"fileData": {"mimeType": "application/pdf", "fileUri": "gs://bucket/doc.pdf",
+                           "displayName": "report.pdf"}}
+    part = normalize_content_part("google", source)
+    assert part["type"] == "file"
+    assert part["mime_type"] == "application/pdf"
+    assert part["uri"] == "gs://bucket/doc.pdf"
+    assert part["extensions"]["google"]["raw_part"]["fileData"]["displayName"] == "report.pdf"
 
 
 def test_unknown_top_level_provider_fields_round_trip():
@@ -65,7 +70,8 @@ def test_anthropic_unknown_nested_and_root_metadata_survives():
     payload = load("anthropic_messages.json")
     events = anthropic.from_provider(payload)
     assert events[0]["extensions"]["anthropic"]["unknown_fields"]["container"]["id"] == "container_fixture"
-    assert any(part["type"] == "image" for part in events[0]["content"])
+    image = next(part for part in events[0]["content"] if part["type"] == "image")
+    assert image["extensions"]["anthropic"]["raw_part"]["source"]["type"] == "base64"
 
 
 def test_google_fixture_keeps_audio_and_file_parts():
