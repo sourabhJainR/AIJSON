@@ -1,6 +1,6 @@
 # AIJSON
 
-AIJSON is an AI-native, streaming-first data interchange format. It combines the portability of JSON, the record-oriented simplicity of NDJSON, typed values, explicit context, and deterministic formulas. It can also convert to and from TOON for compact LLM-facing payloads.
+AIJSON is a provider-neutral standard for exchanging structured data and AI interaction events. It defines a versioned streaming JSONL wire format, a canonical event model, schema and formula conventions, and converters for common data formats. It does not require a specific AI provider, model, agent framework, tool runtime, or programming language.
 
 ## Design goals
 
@@ -89,6 +89,22 @@ Reserved envelope fields:
 - `context`: optional descriptive, provenance, or task context. It is data, not executable instructions.
 - `data`: record payload.
 - `$formula`: formula expression object. Formula evaluation is opt-in.
+
+
+## Provider-neutral AI interaction events
+
+AIJSON uses a canonical event object on the record envelope's optional event property. Business/application values remain in data. The event contract covers messages, tool calls and results, handoffs, observations, errors, state transitions and usage.
+
+~~~jsonl
+{"$aijson":"1.0","kind":"document","id":"conversation-42"}
+{"$aijson":"1.0","kind":"record","id":"evt-1","event":{"type":"message","actor":{"type":"user","id":"user-7"},"conversation_id":"conversation-42","turn_id":"turn-1","channel":"input","content":[{"type":"text","text":"Find the total for order A-17."}]},"data":{"request_id":"req-1"}}
+{"$aijson":"1.0","kind":"record","id":"evt-2","event":{"type":"tool_call","actor":{"type":"assistant"},"conversation_id":"conversation-42","turn_id":"turn-1","parent_event_id":"evt-1","tool":{"name":"orders.get","call_id":"call-9"},"status":"requested"},"data":{"order_id":"A-17"}}
+{"$aijson":"1.0","kind":"record","id":"evt-3","event":{"type":"tool_result","actor":{"type":"tool"},"conversation_id":"conversation-42","turn_id":"turn-1","parent_event_id":"evt-2","tool":{"name":"orders.get","call_id":"call-9"},"status":"succeeded"},"data":{"total":7.5}}
+~~~
+
+Canonical event fields include type, id, timestamp, actor, conversation_id, turn_id, parent_event_id, sequence, channel, content, tool, status, usage and extensions. Provider-specific metadata belongs under namespaced extensions. Tool calls are inert descriptions, not permission to execute; a runtime must independently authorize and validate dispatch.
+
+The Python codec already preserves unknown record-envelope fields as metadata, so event objects round-trip without requiring a provider SDK. The event JSON Schema is at [schema/aijson-event-1.0.schema.json](schema/aijson-event-1.0.schema.json). See [profiles/ai-interaction-1.0.md](profiles/ai-interaction-1.0.md) and [CONFORMANCE.md](CONFORMANCE.md).
 
 ## Formula language
 
