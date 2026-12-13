@@ -21,7 +21,7 @@ aijson = "aijson.cli:main"
 xlsx = ["openpyxl>=3.1"]
 xml = []
 yaml = ["PyYAML>=6.0"]
-toon = ["toon-format>=0.4"]
+toon = ["toon-format>=1.0"]
 schema = ["jsonschema>=4.20"]
 dev = ["pytest>=8.0", "coverage[toml]>=7.4", "ruff>=0.5", "build>=1.2"]
 
