@@ -15,12 +15,7 @@ from .models import Document, Record
 def _coerce(value: str, mode: str) -> Any:
     if mode == "string" or value == "":
         return value
-    if mode == "json":
-        try:
-            return json.loads(value)
-        except json.JSONDecodeError:
-            return value
-    if mode == "auto":
+    if mode in {"json", "auto"}:
         try:
             return json.loads(value)
         except json.JSONDecodeError:
@@ -101,7 +96,8 @@ def from_json(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docume
 def to_json(document: Document, target: str | Path | TextIO | None = None, *,
             encoding: str = "utf-8", indent: int | None = 2) -> str | None:
     content = json.dumps([record.data for record in document.records], ensure_ascii=False,
-                         indent=indent, allow_nan=False)
+                         indent=indent, separators=None if indent is not None else (",", ":"),
+                         allow_nan=False)
     if target is None:
         return content
     if isinstance(target, (str, Path)):
@@ -221,35 +217,6 @@ def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") ->
     workbook.save(target)
 
 
-def convert(source: str | Path, source_format: str, target_format: str,
-            target: str | Path | None = None, *,
-            source_options: dict[str, Any] | None = None,
-            target_options: dict[str, Any] | None = None) -> Document | str | None:
-    """Convert formats; source_options and target_options configure each adapter independently."""
-    source_format, target_format = source_format.lower(), target_format.lower()
-    source_options = source_options or {}
-    target_options = target_options or {}
-    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx, "yaml": from_yaml, "ndjson": from_ndjson}
-    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx, "yaml": to_yaml, "ndjson": to_ndjson}
-    if source_format == "aijson":
-        from .codec import loads
-        document = loads(Path(source).read_text(encoding="utf-8"))
-    elif source_format in readers:
-        document = readers[source_format](source, **source_options)
-    else:
-        raise ValueError(f"Unsupported source format: {source_format}")
-    if target_format == "aijson":
-        from .codec import dumps
-        result = dumps(document)
-        if target is not None:
-            Path(target).write_text(result, encoding="utf-8")
-            return None
-        return result
-    if target_format not in writers:
-        raise ValueError(f"Unsupported target format: {target_format}")
-    return writers[target_format](document, target, **target_options)
-
-
 def from_yaml(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Document:
     """Import YAML using PyYAML safe_load; arbitrary object constructors are disabled."""
     try:
@@ -262,7 +229,7 @@ def from_yaml(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docume
         payload = yaml.safe_load(source.read_text(encoding=encoding))
     else:
         candidate = Path(source)
-        is_path = "\\n" not in source and len(source) < 240 and candidate.is_file()
+        is_path = "\n" not in source and len(source) < 240 and candidate.is_file()
         raw = candidate.read_text(encoding=encoding) if is_path else source
         payload = yaml.safe_load(raw)
     if isinstance(payload, list):
@@ -297,7 +264,6 @@ def to_yaml(document: Document, target: str | Path | TextIO | None = None, *,
 
 
 def _normalize_xlsx_value(value: Any) -> Any:
-    """Convert XLSX-native scalar types into portable JSON-compatible values."""
     if isinstance(value, dt.datetime):
         return {"$type": "datetime", "value": value.isoformat()}
     if isinstance(value, dt.date):
@@ -333,12 +299,8 @@ def from_ndjson(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docu
 
 def to_ndjson(document: Document, target: str | Path | TextIO | None = None, *,
               encoding: str = "utf-8") -> str | None:
-    """Export record data as ordinary newline-delimited JSON objects."""
-    content = "".join(
-        json.dumps(record.data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        + chr(10)
-        for record in document.records
-    )
+    content = "".join(json.dumps(record.data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                      + chr(10) for record in document.records)
     if target is None:
         return content
     if isinstance(target, (str, Path)):
@@ -346,3 +308,84 @@ def to_ndjson(document: Document, target: str | Path | TextIO | None = None, *,
     else:
         target.write(content)
     return None
+
+
+def from_toon(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Document:
+    """Decode TOON into AIJSON records. TOON represents JSON data, not AIJSON envelope metadata."""
+    try:
+        import toon_format
+    except ImportError as exc:
+        raise ImportError("TOON support requires: pip install aijson[toon]") from exc
+    if hasattr(source, "read"):
+        raw = source.read()
+    elif isinstance(source, Path):
+        raw = source.read_text(encoding=encoding)
+    else:
+        candidate = Path(source)
+        is_path = "\n" not in source and len(source) < 240 and candidate.is_file()
+        raw = candidate.read_text(encoding=encoding) if is_path else source
+    payload = toon_format.loads(raw)
+    rows = payload if isinstance(payload, list) else [payload]
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError("TOON root must be an object or an array of objects")
+    return Document(records=[Record(row, id=str(i + 1)) for i, row in enumerate(rows)],
+                    metadata={"source_format": "toon"})
+
+
+def to_toon(document: Document, target: str | Path | TextIO | None = None, *,
+            encoding: str = "utf-8", indent_size: int = 2,
+            delimiter: str = ",", sort_keys: bool = False) -> str | None:
+    """Encode record data as TOON. IDs, context, schema and AIJSON metadata are not in the JSON data model."""
+    try:
+        import toon_format
+    except ImportError as exc:
+        raise ImportError("TOON support requires: pip install aijson[toon]") from exc
+    content = toon_format.dumps([record.data for record in document.records],
+                                indent_size=indent_size, delimiter=delimiter,
+                                sort_keys=sort_keys)
+    if target is None:
+        return content
+    if isinstance(target, (str, Path)):
+        Path(target).write_text(content, encoding=encoding)
+    else:
+        target.write(content)
+    return None
+
+
+def convert(source: str | Path, source_format: str, target_format: str,
+            target: str | Path | None = None, *,
+            source_options: dict[str, Any] | None = None,
+            target_options: dict[str, Any] | None = None,
+            mode: str = "standard") -> Document | str | None:
+    """Convert formats. compact mode selects compact JSON or tab-delimited TOON output."""
+    source_format, target_format = source_format.lower(), target_format.lower()
+    if mode not in {"standard", "compact"}:
+        raise ValueError("mode must be 'standard' or 'compact'")
+    source_options = dict(source_options or {})
+    target_options = dict(target_options or {})
+    if mode == "compact":
+        if target_format == "json":
+            target_options.setdefault("indent", None)
+        elif target_format == "toon":
+            target_options.setdefault("delimiter", "\t")
+    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx,
+               "yaml": from_yaml, "ndjson": from_ndjson, "toon": from_toon}
+    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx,
+               "yaml": to_yaml, "ndjson": to_ndjson, "toon": to_toon}
+    if source_format == "aijson":
+        from .codec import loads
+        document = loads(Path(source).read_text(encoding="utf-8"))
+    elif source_format in readers:
+        document = readers[source_format](source, **source_options)
+    else:
+        raise ValueError(f"Unsupported source format: {source_format}")
+    if target_format == "aijson":
+        from .codec import dumps
+        result = dumps(document)
+        if target is not None:
+            Path(target).write_text(result, encoding="utf-8")
+            return None
+        return result
+    if target_format not in writers:
+        raise ValueError(f"Unsupported target format: {target_format}")
+    return writers[target_format](document, target, **target_options)
