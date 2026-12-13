@@ -49,7 +49,7 @@ def test_toon_round_trip_and_tab_delimiter():
 
 
 def test_compact_json_conversion_omits_pretty_whitespace():
-    from aijson import Document, Record, convert
+    from aijson import Document, Record
     document = Document(records=[Record({"name": "Ada"})])
     from aijson.converters import to_json
     assert to_json(document, indent=None) == '[{"name":"Ada"}]'
