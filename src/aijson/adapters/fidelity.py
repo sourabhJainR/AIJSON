@@ -8,12 +8,23 @@ from typing import Any
 def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any] | None:
     """Normalize common text/image/audio/video/file blocks without fetching media."""
     p = provider.lower()
+    inline = part.get("inlineData") or {}
+    inline_mime = inline.get("mimeType", "") if isinstance(inline, dict) else ""
     if "text" in part and isinstance(part["text"], str):
         result = {"type": "text", "text": part["text"]}
     elif part.get("type") in {"text", "input_text", "output_text"}:
         result = {"type": "text", "text": part.get("text", "")}
-    elif "image_url" in part or "inlineData" in part or part.get("type") in {"image", "input_image"}:
-        image = part.get("image_url", part.get("source", part.get("inlineData", part)))
+    elif ("input_audio" in part or part.get("type") in {"input_audio", "audio", "output_audio"}
+          or (inline and str(inline_mime).startswith("audio/"))):
+        audio = part.get("input_audio", inline or part.get("audio", part))
+        result = {"type": "audio"}
+        if isinstance(audio, dict):
+            for key in ("data", "uri", "format", "mime_type", "mimeType", "transcript"):
+                if key in audio:
+                    result[{"format": "encoding", "mimeType": "mime_type"}.get(key, key)] = audio[key]
+    elif ("image_url" in part or part.get("type") in {"image", "input_image"}
+          or (inline and str(inline_mime).startswith("image/"))):
+        image = part.get("image_url", part.get("source", inline or part))
         uri = image.get("url", image.get("fileUri")) if isinstance(image, dict) else None
         data = image.get("data") if isinstance(image, dict) else None
         result = {"type": "image", **({"uri": uri} if uri else {}),
@@ -21,13 +32,6 @@ def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any
         mime = image.get("media_type", image.get("mime_type", image.get("mimeType"))) if isinstance(image, dict) else None
         if mime:
             result["mime_type"] = mime
-    elif "input_audio" in part or "inlineData" in part or part.get("type") in {"input_audio", "audio", "output_audio"}:
-        audio = part.get("input_audio", part.get("inlineData", part.get("audio", part)))
-        result = {"type": "audio"}
-        if isinstance(audio, dict):
-            for key in ("data", "uri", "format", "mime_type", "mimeType", "transcript"):
-                if key in audio:
-                    result[{"format": "encoding", "mimeType": "mime_type"}.get(key, key)] = audio[key]
     elif "video" in part or part.get("type") in {"video", "video_frame"}:
         video = part.get("video", part)
         result = {"type": "video"}
