@@ -227,8 +227,8 @@ def convert(source: str | Path, source_format: str, target_format: str,
     source_format, target_format = source_format.lower(), target_format.lower()
     source_options = source_options or {}
     target_options = target_options or {}
-    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx}
-    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx}
+    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx, "yaml": from_yaml}
+    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx, "yaml": to_yaml}
     if source_format == "aijson":
         from .codec import loads
         document = loads(Path(source).read_text(encoding="utf-8"))
@@ -246,3 +246,49 @@ def convert(source: str | Path, source_format: str, target_format: str,
     if target_format not in writers:
         raise ValueError(f"Unsupported target format: {target_format}")
     return writers[target_format](document, target, **target_options)
+
+
+def from_yaml(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Document:
+    """Import YAML using PyYAML safe_load; arbitrary object constructors are disabled."""
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ImportError("YAML support requires: pip install aijson[yaml]") from exc
+    if hasattr(source, "read"):
+        payload = yaml.safe_load(source)
+    elif isinstance(source, Path):
+        payload = yaml.safe_load(source.read_text(encoding=encoding))
+    else:
+        candidate = Path(source)
+        is_path = "\\n" not in source and len(source) < 240 and candidate.is_file()
+        raw = candidate.read_text(encoding=encoding) if is_path else source
+        payload = yaml.safe_load(raw)
+    if isinstance(payload, list):
+        rows = payload
+    elif isinstance(payload, dict) and isinstance(payload.get("records"), list):
+        rows = payload["records"]
+    elif isinstance(payload, dict):
+        rows = [payload]
+    else:
+        raise ValueError("YAML root must be an object or array of objects")
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError("YAML records must all be objects")
+    return Document(records=[Record(row, id=str(i + 1)) for i, row in enumerate(rows)],
+                    metadata={"source_format": "yaml"})
+
+
+def to_yaml(document: Document, target: str | Path | TextIO | None = None, *,
+            encoding: str = "utf-8") -> str | None:
+    try:
+        import yaml
+    except ImportError as exc:
+        raise ImportError("YAML support requires: pip install aijson[yaml]") from exc
+    content = yaml.safe_dump([record.data for record in document.records],
+                             allow_unicode=True, sort_keys=False)
+    if target is None:
+        return content
+    if isinstance(target, (str, Path)):
+        Path(target).write_text(content, encoding=encoding)
+    else:
+        target.write(content)
+    return None
