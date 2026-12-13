@@ -43,28 +43,28 @@ AIJSON does not prescribe a single agent framework. Producers MAY use record env
 
 These fields are conventions, not executable directives. Tool calls MUST be treated as data until an authorized host explicitly dispatches them. Payloads MAY contain references to external binary objects; readers MUST NOT fetch them implicitly.
 
-Example event envelopes:
-
-    {"$aijson":"1.0","kind":"record","event":"message","role":"user","data":{"text":"Summarize this report"}}
-    {"$aijson":"1.0","kind":"record","event":"tool_call","role":"assistant","tool_name":"search","tool_call_id":"call-1","data":{"query":"annual report"}}
-    {"$aijson":"1.0","kind":"record","event":"tool_result","role":"tool","tool_call_id":"call-1","data":{"items":[]}}
-
 ## 5. Schema
 
 schema uses JSON Schema Draft 2020-12. A producer SHOULD set additionalProperties according to its compatibility needs. Validators SHOULD report schema errors with record identifiers and line numbers.
 
-## 5. Formula profile
+## 6. Formula profile
 
 The reference Python implementation supports numeric and scalar literals, field names, arithmetic, comparisons, boolean operators, conditional expressions and allowlisted pure functions. Implementations MAY support additional functions only when explicitly declared in a profile. Evaluation MUST be deterministic for the same input and profile, and MUST reject arbitrary code execution, file/network access and unbounded resource use.
 
-## 6. Streaming and integrity
+## 7. Streaming and integrity
 
 Implementations SHOULD process one envelope at a time and SHOULD impose configurable limits on line size, nesting depth, record count and formula complexity. A footer count, when present, SHOULD match the number of records. Checksums MUST identify the algorithm and byte scope in a future profile.
 
-## 7. Conversion behavior
+## 8. Conversion behavior
 
 Converters MUST document lossy mappings. CSV/XLSX are tabular and cannot represent arbitrary nested structures without an encoding convention. XML attributes and mixed content require mapping policy. Spreadsheet formulas MUST NOT be recalculated by the converter. Unknown fields and source metadata SHOULD be preserved where feasible.
 
-## 8. Versioning
+## 9. TOON interoperability and compact serialization
 
-The envelope version identifies wire compatibility, not the SDK version. A reader MUST reject unsupported major versions. Minor-compatible readers SHOULD preserve unknown fields. Future incompatible changes require a new major wire version.
+The Python adapter supports TOON (Token-Oriented Object Notation) through the optional `toon-format` dependency, targeting the upstream TOON specification supported by that package. TOON is a compact encoding of the JSON data model, not an AIJSON envelope encoding.
+
+A plain TOON export MUST encode the ordered array of record `data` objects. It MUST NOT execute AIJSON formula objects. A plain TOON import MUST accept a root object as one record or a root array of objects as multiple records; other root shapes MUST be rejected by the AIJSON adapter.
+
+TOON conversion is intentionally a data-only projection. It does not preserve AIJSON document IDs, record IDs, record context, document context, schema, or envelope metadata. Applications requiring those fields MUST retain the original AIJSON stream or define an explicit metadata mapping.
+
+The SDK's compact conversion mode selects tab-delimited TOON output when targeting TOON and minified JSON when targeting JSON. Compactness is data-shape and tokenizer dependent; implementations MUST NOT claim that TOON is always smaller than JSON. Consumers SHOULD measure UTF-8 bytes and target-model token counts for representative payloads.
