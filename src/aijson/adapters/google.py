@@ -34,11 +34,13 @@ def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
     parts: list[dict[str, Any]] = []
+    role = "model"
     for event in events:
         if event.get("type") == "message":
             parts.extend({"text": part.get("text", "")} for part in event.get("content", [])
                          if part.get("type") == "text")
         elif event.get("type") == "tool_result":
+            role = "user"
             tool = event.get("tool") or {}
             result = next((part.get("value") for part in event.get("content", [])
                            if part.get("type") == "json"), {})
@@ -51,4 +53,4 @@ def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
                          if part.get("type") == "json"), {})
             parts.append({"functionCall": {"name": tool.get("name", ""), "args": args,
                                            "id": tool.get("call_id", "")}})
-    return {"contents": [{"role": "model", "parts": parts}]}
+    return {"contents": [{"role": role, "parts": parts}]}
