@@ -178,3 +178,46 @@ pytest
 ```
 
 The package is not yet published to PyPI; install from GitHub until the first release. See [SPEC.md](SPEC.md), [SECURITY.md](SECURITY.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Canonical AI interaction events
+
+AIJSON's primary interchange contract is its provider-neutral event model. Python applications can create, validate, serialize and convert canonical events without depending on a provider SDK:
+
+```python
+from aijson import AIEvent, Actor, ContentPart, Tool, validate_events, dumps, Document
+
+events = [
+    AIEvent(type="message", actor=Actor("user"),
+            content=[ContentPart("text", text="Find recent AI research")]),
+    AIEvent(type="tool_call", actor=Actor("assistant"),
+            tool=Tool("web.search", call_id="call-1"),
+            content=[ContentPart("json", value={"query": "AI research"})]),
+]
+validate_events(events)
+document = Document(records=[event.to_record() for event in events])
+wire = dumps(document)
+```
+
+### Provider adapters
+
+The `aijson.adapters` package translates plain provider payload dictionaries to and from canonical events. It has no vendor SDK or credential dependency:
+
+```python
+from aijson.adapters import openai, anthropic, google
+
+events = openai.from_provider(provider_response)
+provider_request = anthropic.to_provider([event.to_dict() for event in events])
+gemini_request = google.to_provider([event.to_dict() for event in events])
+```
+
+Adapters currently cover common OpenAI Chat Completions and Responses shapes, Anthropic Messages content blocks, and Google Gemini generateContent candidates. They are data converters, not API clients; provider-specific details outside the normalized subset may need explicit extensions.
+
+### SDKs and conformance
+
+- Python SDK: `src/aijson`
+- TypeScript SDK: `sdks/typescript`
+- Rust SDK: `sdks/rust`
+- Shared language-neutral vectors: `conformance/vectors/events.json`
+- Cross-language requirements: [CONFORMANCE.md](CONFORMANCE.md)
+
+The event model is the canonical AI application interchange layer. CSV, XML, XLSX, JSON, TOON and NDJSON converters remain available for structured-data import/export; those projections may lose event metadata and must not replace the canonical event stream.

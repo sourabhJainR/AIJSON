@@ -1,0 +1,11 @@
+{
+  "format": "AIJSON interaction event conformance vectors",
+  "version": "1.0",
+  "vectors": [
+    {"name":"minimal-message","valid":true,"event":{"type":"message","actor":{"type":"user"},"content":[{"type":"text","text":"hello"}]}},
+    {"name":"tool-call","valid":true,"event":{"type":"tool_call","actor":{"type":"assistant"},"tool":{"name":"search","call_id":"call-1"},"content":[{"type":"json","value":{"query":"AIJSON"}}],"status":"requested"}},
+    {"name":"tool-result","valid":true,"event":{"type":"tool_result","actor":{"type":"tool"},"tool":{"name":"search","call_id":"call-1"},"status":"succeeded"},"data":{"items":[]}},
+    {"name":"negative-sequence","valid":false,"event":{"type":"message","sequence":-1}},
+    {"name":"missing-type","valid":false,"event":{"actor":{"type":"user"}}}
+  ]
+}
