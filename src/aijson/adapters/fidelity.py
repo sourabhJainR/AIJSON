@@ -9,26 +9,25 @@ def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any
     """Normalize common text/image/audio/video/file blocks without fetching media."""
     p = provider.lower()
     if "text" in part and isinstance(part["text"], str):
-        kind = "text"
-        result = {"type": kind, "text": part["text"]}
+        result = {"type": "text", "text": part["text"]}
     elif part.get("type") in {"text", "input_text", "output_text"}:
         result = {"type": "text", "text": part.get("text", "")}
-    elif "image_url" in part or part.get("type") in {"image", "input_image"}:
-        image = part.get("image_url", part.get("source", part))
-        uri = image.get("url") if isinstance(image, dict) else None
+    elif "image_url" in part or "inlineData" in part or part.get("type") in {"image", "input_image"}:
+        image = part.get("image_url", part.get("source", part.get("inlineData", part)))
+        uri = image.get("url", image.get("fileUri")) if isinstance(image, dict) else None
         data = image.get("data") if isinstance(image, dict) else None
         result = {"type": "image", **({"uri": uri} if uri else {}),
                   **({"data": data} if data else {})}
-        mime = image.get("media_type", image.get("mime_type")) if isinstance(image, dict) else None
+        mime = image.get("media_type", image.get("mime_type", image.get("mimeType"))) if isinstance(image, dict) else None
         if mime:
             result["mime_type"] = mime
-    elif "input_audio" in part or part.get("type") in {"input_audio", "audio", "output_audio"}:
-        audio = part.get("input_audio", part.get("audio", part))
+    elif "input_audio" in part or "inlineData" in part or part.get("type") in {"input_audio", "audio", "output_audio"}:
+        audio = part.get("input_audio", part.get("inlineData", part.get("audio", part)))
         result = {"type": "audio"}
         if isinstance(audio, dict):
-            for key in ("data", "uri", "format", "mime_type", "transcript"):
+            for key in ("data", "uri", "format", "mime_type", "mimeType", "transcript"):
                 if key in audio:
-                    result[{"format": "encoding"}.get(key, key)] = audio[key]
+                    result[{"format": "encoding", "mimeType": "mime_type"}.get(key, key)] = audio[key]
     elif "video" in part or part.get("type") in {"video", "video_frame"}:
         video = part.get("video", part)
         result = {"type": "video"}
@@ -40,14 +39,14 @@ def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any
         file_value = part.get("file_data", part.get("fileData", part))
         result = {"type": "file"}
         if isinstance(file_value, dict):
-            for key in ("uri", "file_uri", "mime_type", "mimeType", "name", "data"):
+            for key in ("uri", "file_uri", "fileUri", "mime_type", "mimeType", "name", "data"):
                 if key in file_value:
-                    result[{"file_uri": "uri", "mimeType": "mime_type"}.get(key, key)] = file_value[key]
+                    result[{"file_uri": "uri", "fileUri": "uri", "mimeType": "mime_type"}.get(key, key)] = file_value[key]
     else:
         return None
-    known = {"type", "text", "image_url", "source", "data", "uri", "mime_type",
-             "media_type", "input_audio", "audio", "format", "transcript", "video",
-             "timestamp", "file_data", "fileData", "file_uri", "mimeType", "name"}
+    known = {"type", "text", "image_url", "source", "data", "uri", "mime_type", "mimeType",
+             "media_type", "inlineData", "input_audio", "audio", "format", "transcript",
+             "video", "timestamp", "file_data", "fileData", "file_uri", "fileUri", "name"}
     unknown = {k: deepcopy(v) for k, v in part.items() if k not in known}
     if unknown:
         result["extensions"] = {p: unknown}
@@ -56,7 +55,7 @@ def normalize_content_part(provider: str, part: dict[str, Any]) -> dict[str, Any
 
 def preserve_unknown_fields(events: list[dict[str, Any]], payload: dict[str, Any],
                             known_fields: set[str], provider: str) -> list[dict[str, Any]]:
-    """Attach unknown top-level response fields to every derived event for round trips."""
+    """Attach unknown top-level response fields to derived events."""
     unknown = {k: deepcopy(v) for k, v in payload.items() if k not in known_fields}
     if unknown:
         for event in events:
