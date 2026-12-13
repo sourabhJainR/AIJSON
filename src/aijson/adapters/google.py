@@ -11,12 +11,22 @@ def from_provider(payload: dict) -> list[dict]:
         content = candidate.get("content") or {}
         role = content.get("role", "model")
         parts = []
+
+        def flush_message() -> None:
+            if parts:
+                events.append({"type": "message",
+                    "actor": {"type": "assistant" if role == "model" else role},
+                    "content": list(parts), "extensions": {"provider": "google"}})
+                parts.clear()
+
         for part in content.get("parts") or []:
             if "functionResponse" in part:
+                flush_message()
                 response = part["functionResponse"]
                 events.append(tool_result(response.get("name", "unknown"),
                     response.get("id", response.get("name", "")), response.get("response", {}), "google"))
             elif "functionCall" in part:
+                flush_message()
                 call = part["functionCall"]
                 events.append(tool_call(call.get("name", "unknown"), call.get("id", call.get("name", "")),
                                         call.get("args", {}), "google"))
@@ -24,9 +34,7 @@ def from_provider(payload: dict) -> list[dict]:
                 normalized = normalize_content_part("google", part)
                 if normalized:
                     parts.append(normalized)
-        if parts:
-            events.append({"type": "message", "actor": {"type": "assistant" if role == "model" else role},
-                           "content": parts, "extensions": {"provider": "google"}})
+        flush_message()
     usage = usage_event("google", payload.get("usageMetadata"))
     if usage:
         events.append(usage)
@@ -40,7 +48,8 @@ def to_provider(events: list[dict]) -> dict:
         if event.get("type") == "message":
             for part in event.get("content", []):
                 if part.get("type") == "text":
-                    parts.append({"text": part.get("text", "")})
+                    raw = provider_content_part(part, "google")
+                    parts.append(raw if raw.get("text") is not None else {"text": part.get("text", "")})
                 elif part.get("type") in {"image", "audio", "video", "file"}:
                     parts.append(provider_content_part(part, "google"))
         elif event.get("type") == "tool_result":
