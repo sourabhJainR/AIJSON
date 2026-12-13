@@ -1,7 +1,6 @@
 """Adapters for Google Gemini generateContent-shaped payloads."""
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from ._common import message, tool_call, usage_event
