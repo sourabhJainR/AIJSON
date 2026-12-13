@@ -76,12 +76,13 @@ def test_provider_neutral_event_envelope_round_trip():
         "tool": {"name": "catalog.search", "call_id": "call-1"},
         "status": "requested",
     }
+    import json
     source = (
-        '{"$aijson":"1.0","kind":"document","id":"conv-1"}\\n'
-        + __import__("json").dumps({
+        '{"$aijson":"1.0","kind":"document","id":"conv-1"}' + chr(10)
+        + json.dumps({
             "$aijson": "1.0", "kind": "record", "id": "evt-2",
             "event": event, "data": {"query": "AIJSON"}
-        }) + "\\n"
+        }) + chr(10)
     )
     decoded = loads(source)
     assert decoded.records[0].metadata["event"] == event
