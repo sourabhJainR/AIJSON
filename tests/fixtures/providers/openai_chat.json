@@ -1,15 +1,30 @@
 {
-  "id": "chatcmpl-fixture-001",
+  "id": "chatcmpl-B9MBs8CjcvOU2jLn4n570S5qMJKcT",
   "object": "chat.completion",
-  "created": 1735689600,
-  "model": "gpt-4o-mini",
-  "choices": [{"index": 0, "finish_reason": "stop", "message": {
-    "role": "assistant",
-    "content": [{"type": "text", "text": "A fixture response."},
-                {"type": "image_url", "image_url": {"url": "https://example.invalid/image.png"}}],
-    "refusal": null
-  }}],
-  "usage": {"prompt_tokens": 12, "completion_tokens": 5, "total_tokens": 17},
-  "system_fingerprint": "fp_fixture",
+  "created": 1741569952,
+  "model": "gpt-6.3-astra",
+  "choices": [{
+    "index": 0,
+    "message": {
+      "role": "assistant",
+      "content": "Hello! How can I assist you today?",
+      "refusal": null,
+      "annotations": []
+    },
+    "logprobs": null,
+    "finish_reason": "stop"
+  }],
+  "usage": {
+    "prompt_tokens": 19,
+    "completion_tokens": 10,
+    "total_tokens": 29,
+    "prompt_tokens_details": {"cached_tokens": 0, "audio_tokens": 0},
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
   "service_tier": "default"
 }
