@@ -23,3 +23,9 @@ def test_xml_roundtrip_basic():
 def test_xml_rejects_dtd():
     with pytest.raises(ValueError):
         from_xml('<!DOCTYPE root><root/>')
+
+def test_ndjson_round_trip():
+    from aijson import from_ndjson, to_ndjson
+    document = from_ndjson(io.StringIO('{"x":1}\\n{"x":2}\\n'))
+    assert [row.data["x"] for row in document.records] == [1, 2]
+    assert to_ndjson(document).count("\\n") == 2
