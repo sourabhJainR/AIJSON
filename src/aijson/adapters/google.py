@@ -1,14 +1,12 @@
 """Adapters for Google Gemini generateContent payloads."""
 from __future__ import annotations
 
-from typing import Any
-
 from ._common import message, tool_call, tool_result, usage_event
 from .fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
 
 
-def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = []
+def from_provider(payload: dict) -> list[dict]:
+    events: list[dict] = []
     for candidate in payload.get("candidates") or []:
         content = candidate.get("content") or {}
         role = content.get("role", "model")
@@ -26,10 +24,6 @@ def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 normalized = normalize_content_part("google", part)
                 if normalized:
                     parts.append(normalized)
-                elif "inlineData" in part:
-                    data = part["inlineData"]
-                    parts.append({"type": "audio" if str(data.get("mimeType", "")).startswith("audio/") else "image",
-                                  "mime_type": data.get("mimeType"), "data": data.get("data")})
         if parts:
             events.append({"type": "message", "actor": {"type": "assistant" if role == "model" else role},
                            "content": parts, "extensions": {"provider": "google"}})
@@ -40,7 +34,7 @@ def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
         {"candidates", "usageMetadata", "promptFeedback", "modelVersion", "responseId"}, "google")
 
 
-def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
+def to_provider(events: list[dict]) -> dict:
     parts, role = [], "model"
     for event in events:
         if event.get("type") == "message":
