@@ -3,10 +3,10 @@
 from .codec import AIJSONDecodeError, AIJSONError, dumps, iter_encode, iter_records, loads, write_records
 from .converters import (convert, from_csv, from_json, from_xml, from_xlsx,
                          to_csv, to_json, to_xml, to_xlsx)
-from .models import Document, Record, FORMAT_VERSION
+from .models import Document, Record, FORMAT_VERSION\nfrom .validation import SchemaValidationError, validate
 
 __all__ = [
-    "AIJSONDecodeError", "AIJSONError", "Document", "Record", "FORMAT_VERSION",
+    "AIJSONDecodeError", "AIJSONError", "Document", "Record", "FORMAT_VERSION",\n    "SchemaValidationError", "validate",
     "dumps", "loads", "iter_encode", "iter_records", "write_records",
     "convert", "from_csv", "to_csv", "from_json", "to_json",
     "from_xml", "to_xml", "from_xlsx", "to_xlsx",
