@@ -91,6 +91,8 @@ def dumps(document: Document, *, include_footer: bool = False) -> str:
         header["schema"] = document.schema
     if document.context:
         header["context"] = document.context
+    if {"$aijson", "kind", "id", "schema", "context"} & document.metadata.keys():
+        raise AIJSONError("Document metadata cannot override reserved envelope fields")
     header.update(document.metadata)
     lines = [_json_line(header)]
     for record in document.records:
@@ -99,6 +101,8 @@ def dumps(document: Document, *, include_footer: bool = False) -> str:
             envelope["id"] = record.id
         if record.context:
             envelope["context"] = record.context
+        if {"$aijson", "kind", "id", "context", "data"} & record.metadata.keys():
+            raise AIJSONError("Record metadata cannot override reserved envelope fields")
         envelope.update(record.metadata)
         envelope["data"] = record.data
         lines.append(_json_line(envelope))
@@ -121,6 +125,8 @@ def iter_encode(document: Document) -> Iterator[str]:
         header["schema"] = document.schema
     if document.context:
         header["context"] = document.context
+    if {"$aijson", "kind", "id", "schema", "context"} & document.metadata.keys():
+        raise AIJSONError("Document metadata cannot override reserved envelope fields")
     header.update(document.metadata)
     yield _json_line(header) + "\n"
     for record in document.records:
@@ -129,6 +135,8 @@ def iter_encode(document: Document) -> Iterator[str]:
             envelope["id"] = record.id
         if record.context:
             envelope["context"] = record.context
+        if {"$aijson", "kind", "id", "context", "data"} & record.metadata.keys():
+            raise AIJSONError("Record metadata cannot override reserved envelope fields")
         envelope.update(record.metadata)
         envelope["data"] = record.data
         yield _json_line(envelope) + "\n"
