@@ -1,0 +1,14 @@
+{
+  "candidates": [{
+    "content": {
+      "parts": [{
+        "text": "At its core, Artificial Intelligence works by learning from vast amounts of data ..."
+      }],
+      "role": "model"
+    },
+    "finishReason": "STOP",
+    "index": 1
+  }],
+  "modelVersion": "gemini-2.5-flash-lite",
+  "responseId": "mAitaLmkHPPlz7IPvtfUqQ4"
+}

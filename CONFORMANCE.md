@@ -21,11 +21,37 @@ This repository publishes language-neutral vectors in `conformance/vectors/event
 - Do not compare token counts from different tokenizers as if identical.
 - Report conversion loss when projecting to formats that cannot represent event metadata.
 
-## Shared vectors
-Run `conformance/vectors/events.json`. The `valid` property is normative. Vectors cover messages, tool lifecycle events and malformed values. SDKs MUST remain forward-compatible with unknown event types and extension keys.
+## Streaming adapter requirements
+- Accept provider chunks incrementally; implementations MUST NOT require buffering the entire completion.
+- Support SSE frames split at arbitrary byte or text chunk boundaries.
+- Preserve delta order and distinguish partial tool arguments from completed JSON arguments.
+- Emit usage events when provider chunks contain usage data.
+- Treat stream termination markers as framing, not as user-visible content.
+- A partial tool-call event is data only and MUST NOT trigger tool execution.
+- Document provider-specific stream variants and unsupported chunk types.
+
+## Multimodal fidelity requirements
+- Preserve text, image, audio, video and file parts as typed canonical content parts.
+- Keep media bytes, references, MIME types, timestamps and encodings where supplied.
+- Do not fetch URIs, decode media, or infer missing metadata during conversion.
+- Unknown fields on media parts SHOULD remain in provider-namespaced extensions.
+- If a provider construct cannot be represented, preserve its source form or report explicit conversion loss; never silently drop it.
+
+## Provider field preservation
+- Unknown top-level and nested provider fields SHOULD be retained under `extensions.<provider>`.
+- Reverse conversion SHOULD restore retained provider fields when the target representation supports them.
+- Known normalized fields MUST NOT be duplicated into unknown-field extensions.
+- Extension data is untrusted and MUST remain inert.
+
+## Shared vectors and compatibility evaluations
+Run `conformance/vectors/events.json` and the deterministic provider fixture evaluation:
+`python -m evals.provider_compatibility`.
+The fixture suite covers sanitized response-shaped payloads for OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Google Gemini generateContent. It is offline and requires no credentials. It is not a live certification against every provider API version.
+
+The `valid` property is normative. Vectors cover messages, tool lifecycle events and malformed values. SDKs MUST remain forward-compatible with unknown event types and extension keys.
 
 ## Provider adapter contract
-Adapters consume and return provider-native JSON payloads without requiring vendor SDKs. Conversion must preserve canonical meaning where representable. Provider-only fields belong under `extensions`; unsupported constructs must be surfaced as loss rather than silently misrepresented. Adapters never execute tool calls.
+Adapters consume and return provider-native JSON payloads without requiring vendor SDKs. Conversion must preserve canonical meaning where representable. Provider-only fields belong under namespaced extensions; unsupported constructs must be surfaced as loss rather than silently misrepresented. Adapters never execute tool calls.
 
 ## Reference SDKs
 - Python: `src/aijson`

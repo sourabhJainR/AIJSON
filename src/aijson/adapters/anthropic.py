@@ -1,50 +1,51 @@
-"""Adapters for Anthropic Messages-shaped payloads."""
+"""Adapters for Anthropic Messages payloads."""
 from __future__ import annotations
 
-from typing import Any
+from ._common import tool_call, tool_result, usage_event
+from .fidelity import normalize_content_part, preserve_unknown_fields, provider_content_part, restore_unknown_fields
 
-from ._common import message, tool_call, tool_result, usage_event
 
-
-def from_provider(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = []
+def from_provider(payload: dict) -> list[dict]:
+    events: list[dict] = []
+    parts = []
     for block in payload.get("content") or []:
         kind = block.get("type")
         if kind == "text":
-            events.append(message(payload.get("role", "assistant"), block.get("text", ""),
-                                  "anthropic"))
+            parts.append({"type": "text", "text": block.get("text", "")})
+        elif kind in {"image", "document"}:
+            normalized = normalize_content_part("anthropic", block)
+            if normalized:
+                parts.append(normalized)
         elif kind == "tool_result":
-            events.append(tool_result("unknown", block.get("tool_use_id", ""),
-                                      block.get("content"), "anthropic"))
+            events.append(tool_result("unknown", block.get("tool_use_id", ""), block.get("content"), "anthropic"))
         elif kind == "tool_use":
-            events.append(tool_call(block.get("name", "unknown"), block.get("id", ""),
-                                    block.get("input", {}), "anthropic"))
+            events.append(tool_call(block.get("name", "unknown"), block.get("id", ""), block.get("input", {}), "anthropic"))
+    if parts:
+        events.insert(0, {"type": "message", "actor": {"type": payload.get("role", "assistant")},
+                          "content": parts, "extensions": {"provider": "anthropic"}})
     usage = usage_event("anthropic", payload.get("usage"))
     if usage:
         events.append(usage)
-    return events
+    return preserve_unknown_fields(events, payload,
+        {"id", "type", "role", "model", "content", "stop_reason", "stop_sequence", "usage"}, "anthropic")
 
 
-def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
-    role = "assistant"
-    content: list[dict[str, Any]] = []
+def to_provider(events: list[dict]) -> dict:
+    role, content = "assistant", []
     for event in events:
         if event.get("type") == "message":
             role = (event.get("actor") or {}).get("type", role)
             for part in event.get("content", []):
                 if part.get("type") == "text":
                     content.append({"type": "text", "text": part.get("text", "")})
+                elif part.get("type") in {"image", "audio", "video", "file"}:
+                    content.append(provider_content_part(part, "anthropic"))
         elif event.get("type") == "tool_result":
-            role = "user"
-            tool = event.get("tool") or {}
-            result = next((part.get("value") for part in event.get("content", [])
-                           if part.get("type") == "json"), {})
-            content.append({"type": "tool_result", "tool_use_id": tool.get("call_id", ""),
-                            "content": result})
+            role, tool = "user", event.get("tool") or {}
+            result = next((p.get("value") for p in event.get("content", []) if p.get("type") == "json"), {})
+            content.append({"type": "tool_result", "tool_use_id": tool.get("call_id", ""), "content": result})
         elif event.get("type") == "tool_call":
             tool = event.get("tool") or {}
-            args = next((part.get("value") for part in event.get("content", [])
-                         if part.get("type") == "json"), {})
-            content.append({"type": "tool_use", "id": tool.get("call_id", ""),
-                            "name": tool.get("name", ""), "input": args})
-    return {"role": role, "content": content}
+            args = next((p.get("value") for p in event.get("content", []) if p.get("type") == "json"), {})
+            content.append({"type": "tool_use", "id": tool.get("call_id", ""), "name": tool.get("name", ""), "input": args})
+    return restore_unknown_fields(events, {"role": role, "content": content})
