@@ -136,7 +136,8 @@ def _element_to_value(element: ET.Element) -> dict[str, Any]:
         value["@attributes"] = dict(element.attrib)
     for child in element:
         child_value = _element_to_value(child)
-        item: Any = child_value if child_value else (child.text or "").strip()
+        item: Any = ((child.text or "").strip()
+                     if not child.attrib and len(child) == 0 else child_value)
         if child.tag in value:
             if not isinstance(value[child.tag], list):
                 value[child.tag] = [value[child.tag]]
