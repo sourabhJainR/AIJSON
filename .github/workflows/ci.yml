@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  python:
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -19,3 +19,20 @@ jobs:
       - run: python -m pip install -e ".[dev,xlsx,schema,toon]"
       - run: pytest
       - run: ruff check --select F src tests
+  typescript:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+        working-directory: sdks/typescript
+      - run: npm test
+        working-directory: sdks/typescript
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path sdks/rust/Cargo.toml
