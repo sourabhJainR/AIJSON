@@ -79,7 +79,8 @@ def from_json(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docume
         payload = json.loads(source.read_text(encoding=encoding))
     elif isinstance(source, str):
         candidate = Path(source)
-        payload = json.loads(candidate.read_text(encoding=encoding)) if "\n" not in source and candidate.is_file() else json.loads(source)
+        is_path = "\n" not in source and len(source) < 240 and candidate.is_file()
+        payload = json.loads(candidate.read_text(encoding=encoding)) if is_path else json.loads(source)
     else:
         raise TypeError("source must be JSON text, a path, or a text stream")
     if isinstance(payload, list):
@@ -117,7 +118,8 @@ def from_xml(source: str | Path | TextIO, *, encoding: str = "utf-8",
         raw = source.read_text(encoding=encoding)
     else:
         candidate = Path(source)
-        raw = candidate.read_text(encoding=encoding) if "<" not in source and candidate.is_file() else source
+        is_path = "<" not in source and "\n" not in source and len(source) < 240 and candidate.is_file()
+        raw = candidate.read_text(encoding=encoding) if is_path else source
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", raw, flags=re.IGNORECASE):
         raise ValueError("DTD and entity declarations are not allowed")
     root = ET.fromstring(raw)
