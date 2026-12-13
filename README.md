@@ -66,7 +66,7 @@ The initial evaluator supports numeric literals, field references, parentheses, 
 - `loads` / `dumps`: parse and serialize AIJSON.
 - `iter_records` / `write_records`: streaming APIs.
 - `validate`: validate record data against JSON Schema (optional `jsonschema` extra).
-- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`, `from_yaml`, `to_yaml`: format adapters. YAML requires the optional PyYAML extra.
+- `from_csv`, `to_csv`, `from_json`, `to_json`, `from_xml`, `to_xml`, `from_xlsx`, `to_xlsx`, `from_yaml`, `to_yaml`, `from_ndjson`, `to_ndjson`: format adapters. YAML requires the optional PyYAML extra.
 - `convert`: convenience conversion dispatcher.
 
 ## Conversion notes
