@@ -12,7 +12,10 @@ license = { text = "MIT" }
 authors = [{ name = "AIJSON Contributors" }]
 keywords = ["aijson", "ndjson", "data-interchange", "ai", "streaming"]
 classifiers = ["Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3.10"]
-dependencies = []\n\n[project.scripts]\naijson = "aijson.cli:main"
+dependencies = []
+
+[project.scripts]
+aijson = "aijson.cli:main"
 
 [project.optional-dependencies]
 xlsx = ["openpyxl>=3.1"]
