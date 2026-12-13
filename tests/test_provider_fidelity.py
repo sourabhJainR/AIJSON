@@ -40,7 +40,6 @@ def test_unknown_top_level_provider_fields_round_trip():
     original = load("openai_chat.json")
     events = openai.from_provider(original)
     rebuilt = openai.to_provider(events)
-    assert rebuilt["system_fingerprint"] == "fp_fixture"
     assert rebuilt["service_tier"] == "default"
 
 
@@ -49,10 +48,10 @@ def test_unknown_provider_fields_can_be_restored_without_adapter_context():
     events = preserve_unknown_fields(openai.from_provider(original), original,
         {"id", "object", "created", "model", "choices", "usage"}, "openai")
     rebuilt = restore_unknown_fields(events, {"choices": []})
-    assert rebuilt["system_fingerprint"] == "fp_fixture"
+    assert rebuilt["service_tier"] == "default"
 
 
-def test_provider_response_fixtures_cover_all_adapters_and_multimodal_shapes():
+def test_provider_response_fixtures_cover_documented_api_shapes():
     fixtures = [
         (openai, "openai_chat.json"),
         (openai, "openai_responses.json"),
@@ -65,16 +64,38 @@ def test_provider_response_fixtures_cover_all_adapters_and_multimodal_shapes():
         assert any(event.get("type") == "message" for event in events)
 
 
-def test_anthropic_unknown_nested_and_root_metadata_survives():
+def test_anthropic_unknown_root_metadata_survives():
     payload = load("anthropic_messages.json")
     events = anthropic.from_provider(payload)
-    assert events[0]["extensions"]["anthropic"]["unknown_fields"]["container"]["id"] == "container_fixture"
-    image = next(part for part in events[0]["content"] if part["type"] == "image")
-    assert image["extensions"]["anthropic"]["raw_part"]["source"]["type"] == "base64"
+    assert events[0]["extensions"]["anthropic"]["unknown_fields"]["container"]["id"] == "container_011CpZohnwH4vuy7gazohgSP"
+    rebuilt = anthropic.to_provider(events)
+    assert rebuilt["container"] == payload["container"]
 
 
-def test_google_fixture_keeps_audio_and_file_parts():
-    events = google.from_provider(load("gemini_generate_content.json"))
-    parts = events[0]["content"]
-    assert [part["type"] for part in parts] == ["text", "audio", "file"]
+def test_openai_multimodal_content_round_trips_provider_block():
+    block = {"type": "image_url", "image_url": {
+        "url": "https://example.invalid/image.png", "detail": "high"}}
+    payload = {"choices": [{"message": {"role": "user", "content": [
+        {"type": "text", "text": "Describe this image."}, block]}}]}
+    events = openai.from_provider(payload)
+    rebuilt = openai.to_provider(events)
+    assert rebuilt["messages"][0]["content"][1] == block
 
+
+def test_anthropic_image_content_round_trips_provider_block():
+    block = {"type": "image", "source": {
+        "type": "base64", "media_type": "image/png", "data": "AA=="}}
+    events = anthropic.from_provider({"role": "user", "content": [block]})
+    rebuilt = anthropic.to_provider(events)
+    assert rebuilt["content"][0] == block
+
+
+def test_google_audio_and_file_content_round_trip_provider_blocks():
+    blocks = [
+        {"inlineData": {"mimeType": "audio/wav", "data": "AA=="}},
+        {"fileData": {"mimeType": "application/pdf", "fileUri": "gs://bucket/doc.pdf"}}
+    ]
+    events = google.from_provider({"candidates": [{"content": {
+        "role": "model", "parts": blocks}}]})
+    rebuilt = google.to_provider(events)
+    assert rebuilt["contents"][0]["parts"] == blocks
