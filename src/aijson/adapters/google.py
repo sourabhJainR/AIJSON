@@ -1,7 +1,7 @@
 """Adapters for Google Gemini generateContent payloads."""
 from __future__ import annotations
 
-from ._common import message, tool_call, tool_result, usage_event
+from ._common import tool_call, tool_result, usage_event
 from .fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
 
 
