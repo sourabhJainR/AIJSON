@@ -199,7 +199,7 @@ def from_xlsx(source: str | Path, *, sheet: str | int = 0,
         names = [str(value) if value is not None else f"column_{i + 1}" for i, value in enumerate(headers)]
         records = []
         for index, row in enumerate(rows, 1):
-            records.append(Record(dict(zip(names, row)), id=str(index)))
+            records.append(Record({name: _normalize_xlsx_value(value) for name, value in zip(names, row)}, id=str(index)))
         return Document(records=records, metadata={"source_format": "xlsx", "sheet": worksheet.title})
     finally:
         workbook.close()
@@ -292,3 +292,14 @@ def to_yaml(document: Document, target: str | Path | TextIO | None = None, *,
     else:
         target.write(content)
     return None
+
+
+def _normalize_xlsx_value(value: Any) -> Any:
+    """Convert XLSX-native scalar types into portable JSON-compatible values."""
+    if isinstance(value, dt.datetime):
+        return {"$type": "datetime", "value": value.isoformat()}
+    if isinstance(value, dt.date):
+        return {"$type": "date", "value": value.isoformat()}
+    if isinstance(value, dt.time):
+        return {"$type": "time", "value": value.isoformat()}
+    return value
