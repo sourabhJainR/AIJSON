@@ -26,6 +26,6 @@ def test_xml_rejects_dtd():
 
 def test_ndjson_round_trip():
     from aijson import from_ndjson, to_ndjson
-    document = from_ndjson(io.StringIO('{"x":1}\\n{"x":2}\\n'))
+    document = from_ndjson(io.StringIO('{"x":1}' + chr(10) + '{"x":2}' + chr(10)))
     assert [row.data["x"] for row in document.records] == [1, 2]
-    assert to_ndjson(document).count("\\n") == 2
+    assert to_ndjson(document).count(chr(10)) == 2
