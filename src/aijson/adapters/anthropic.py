@@ -35,6 +35,7 @@ def to_provider(events: list[dict[str, Any]]) -> dict[str, Any]:
                 if part.get("type") == "text":
                     content.append({"type": "text", "text": part.get("text", "")})
         elif event.get("type") == "tool_result":
+            role = "user"
             tool = event.get("tool") or {}
             result = next((part.get("value") for part in event.get("content", [])
                            if part.get("type") == "json"), {})
