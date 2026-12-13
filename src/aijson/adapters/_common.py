@@ -31,3 +31,10 @@ def tool_call(name: str, call_id: str, arguments: Any, provider: str) -> dict[st
                    tool=Tool(name=name, call_id=call_id, provider=provider),
                    content=[ContentPart("json", value=arguments)],
                    status="requested", extensions={"provider": provider}).to_dict()
+
+
+def tool_result(name: str, call_id: str, result: Any, provider: str) -> dict[str, Any]:
+    return AIEvent(type="tool_result", actor=Actor("tool"),
+                   tool=Tool(name=name, call_id=call_id, provider=provider),
+                   content=[ContentPart("json", value=result)],
+                   status="succeeded", extensions={"provider": provider}).to_dict()
