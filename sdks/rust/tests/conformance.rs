@@ -20,7 +20,7 @@ fn shared_event_conformance_vectors() {
     for vector in suite["vectors"].as_array().unwrap() {
         let valid = vector["valid"].as_bool().unwrap();
         let parsed = serde_json::from_value::<AIEvent>(vector["event"].clone());
-        let accepted = parsed.and_then(|event| event.validate().map_err(serde::de::Error::custom)).is_ok();
+        let accepted = match parsed { Ok(event) => event.validate().is_ok(), Err(_) => false };
         assert_eq!(accepted, valid, "vector {}", vector["name"]);
     }
 }
