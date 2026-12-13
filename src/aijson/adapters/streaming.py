@@ -43,12 +43,24 @@ def from_stream(provider: str, chunks: Iterable[str | bytes | dict[str, Any]]) -
     if first is None:
         return
     combined = chain((first,), iterator)
-    if isinstance(first, dict):
-        decoded = combined
-    else:
-        decoded = iter_sse_data(combined)  # type: ignore[arg-type]
+    decoded = combined if isinstance(first, dict) else iter_sse_data(combined)  # type: ignore[arg-type]
     for chunk in decoded:
         if name == "openai":
+            kind = chunk.get("type")
+            if kind == "response.output_text.delta":
+                event = message("assistant", chunk.get("delta", ""), "openai", channel="delta")
+                event["extensions"]["stream"] = {"delta": True, "response_id": chunk.get("response_id")}
+                yield event
+            elif kind == "response.function_call_arguments.delta":
+                yield {"type": "tool_call", "actor": {"type": "assistant"},
+                       "tool": {"name": "", "call_id": chunk.get("item_id", "")},
+                       "status": "partial", "content": [{"type": "text", "text": chunk.get("delta", "")}],
+                       "extensions": {"provider": "openai", "stream": {"delta": True}}}
+            elif kind == "response.completed":
+                response_usage = (chunk.get("response") or {}).get("usage")
+                usage = usage_event("openai", response_usage)
+                if usage:
+                    yield usage
             for choice in chunk.get("choices") or []:
                 delta = choice.get("delta") or {}
                 if isinstance(delta.get("content"), str) and delta["content"]:
@@ -66,7 +78,11 @@ def from_stream(provider: str, chunks: Iterable[str | bytes | dict[str, Any]]) -
                 yield usage
         elif name == "anthropic":
             kind = chunk.get("type")
-            if kind == "content_block_delta":
+            if kind == "message_start":
+                usage = usage_event("anthropic", (chunk.get("message") or {}).get("usage"))
+                if usage:
+                    yield usage
+            elif kind == "content_block_delta":
                 delta = chunk.get("delta") or {}
                 if delta.get("type") == "text_delta":
                     event = message("assistant", delta.get("text", ""), "anthropic", channel="delta")
