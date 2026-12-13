@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .codec import dumps, loads
+from .codec import loads
 from .converters import convert
 
 
@@ -30,7 +30,7 @@ def main() -> int:
         if isinstance(result, str):
             sys.stdout.write(result)
         return 0
-    except Exception as exc:
+    except (ValueError, TypeError, OSError, ImportError) as exc:
         print(f"aijson: {exc}", file=sys.stderr)
         return 2
 
