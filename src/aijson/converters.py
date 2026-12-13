@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import io
 import json
 import re
@@ -31,7 +32,7 @@ def from_csv(source: str | Path | TextIO, *, delimiter: str = ",", encoding: str
              coerce: str = "auto", id_column: str | None = None) -> Document:
     close = False
     if isinstance(source, (str, Path)):
-        source = open(source, "r", encoding=encoding, newline="")
+        source = open(source, "r", encoding=encoding, newline="")  # noqa: SIM115
         close = True
     try:
         reader = csv.DictReader(source, delimiter=delimiter)
@@ -90,7 +91,7 @@ def from_json(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docume
     elif isinstance(payload, dict):
         rows = [payload]
     else:
-        raise ValueError("JSON root must be an object or array of objects")
+        raise TypeError("JSON root must be an object or array of objects")
     if not all(isinstance(row, dict) for row in rows):
         raise ValueError("JSON records must all be objects")
     return Document(records=[Record(row, id=str(i + 1)) for i, row in enumerate(rows)],
@@ -271,7 +272,7 @@ def from_yaml(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docume
     elif isinstance(payload, dict):
         rows = [payload]
     else:
-        raise ValueError("YAML root must be an object or array of objects")
+        raise TypeError("YAML root must be an object or array of objects")
     if not all(isinstance(row, dict) for row in rows):
         raise ValueError("YAML records must all be objects")
     return Document(records=[Record(row, id=str(i + 1)) for i, row in enumerate(rows)],
@@ -310,7 +311,7 @@ def from_ndjson(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docu
     """Import ordinary NDJSON: one JSON object per non-empty line."""
     close = False
     if isinstance(source, (str, Path)):
-        source = open(source, "r", encoding=encoding)
+        source = open(source, "r", encoding=encoding)  # noqa: SIM115
         close = True
     try:
         records = []
@@ -322,7 +323,7 @@ def from_ndjson(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docu
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Invalid NDJSON on line {line_number}: {exc}") from exc
             if not isinstance(value, dict):
-                raise ValueError(f"NDJSON line {line_number} must contain a JSON object")
+                raise TypeError(f"NDJSON line {line_number} must contain a JSON object")
             records.append(Record(value, id=str(len(records) + 1)))
         return Document(records=records, metadata={"source_format": "ndjson"})
     finally:
