@@ -1,0 +1,5 @@
+{"$aijson":"1.0","kind":"document","id":"agent-session-example","context":{"profile":"ai-interaction","description":"Provider-neutral assistant and tool event stream"}}
+{"$aijson":"1.0","kind":"record","id":"evt-1","event":"message","role":"user","channel":"input","data":{"text":"Find the latest quarterly revenue"}}
+{"$aijson":"1.0","kind":"record","id":"evt-2","event":"tool_call","role":"assistant","tool_name":"financial_search","tool_call_id":"call-1","data":{"query":"latest quarterly revenue"}}
+{"$aijson":"1.0","kind":"record","id":"evt-3","event":"tool_result","role":"tool","tool_call_id":"call-1","data":{"revenue":1250000000,"currency":"USD","period":"Q4"}}
+{"$aijson":"1.0","kind":"record","id":"evt-4","event":"message","role":"assistant","channel":"final","data":{"text":"Revenue was USD 1.25 billion in Q4."}}
