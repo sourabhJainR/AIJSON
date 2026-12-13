@@ -332,8 +332,11 @@ def from_ndjson(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Docu
 def to_ndjson(document: Document, target: str | Path | TextIO | None = None, *,
               encoding: str = "utf-8") -> str | None:
     """Export record data as ordinary newline-delimited JSON objects."""
-    content = "".join(json.dumps(record.data, ensure_ascii=False, separators=(",", ":"),
-                                 allow_nan=False) + "\\n" for record in document.records)
+    content = "".join(
+        json.dumps(record.data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        + chr(10)
+        for record in document.records
+    )
     if target is None:
         return content
     if isinstance(target, (str, Path)):
