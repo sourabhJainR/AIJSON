@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://aijson.dev/schema/1.0/aijson.schema.json",
+  "$id": "https://github.com/sourabhJainR/AIJSON/blob/main/schema/aijson-1.0.schema.json",
   "title": "AIJSON 1.0 envelope",
   "oneOf": [
     {
