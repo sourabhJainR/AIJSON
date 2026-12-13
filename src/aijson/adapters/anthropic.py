@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from ._common import tool_call, tool_result, usage_event
-from .fidelity import normalize_content_part, preserve_unknown_fields, restore_unknown_fields
+from .fidelity import normalize_content_part, preserve_unknown_fields, provider_content_part, restore_unknown_fields
 
 
 def from_provider(payload: dict) -> list[dict]:
@@ -39,7 +39,7 @@ def to_provider(events: list[dict]) -> dict:
                 if part.get("type") == "text":
                     content.append({"type": "text", "text": part.get("text", "")})
                 elif part.get("type") in {"image", "audio", "video", "file"}:
-                    content.append(part)
+                    content.append(provider_content_part(part, "anthropic"))
         elif event.get("type") == "tool_result":
             role, tool = "user", event.get("tool") or {}
             result = next((p.get("value") for p in event.get("content", []) if p.get("type") == "json"), {})
