@@ -227,8 +227,8 @@ def convert(source: str | Path, source_format: str, target_format: str,
     source_format, target_format = source_format.lower(), target_format.lower()
     source_options = source_options or {}
     target_options = target_options or {}
-    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx, "yaml": from_yaml}
-    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx, "yaml": to_yaml}
+    readers = {"csv": from_csv, "json": from_json, "xml": from_xml, "xlsx": from_xlsx, "yaml": from_yaml, "ndjson": from_ndjson}
+    writers = {"csv": to_csv, "json": to_json, "xml": to_xml, "xlsx": to_xlsx, "yaml": to_yaml, "ndjson": to_ndjson}
     if source_format == "aijson":
         from .codec import loads
         document = loads(Path(source).read_text(encoding="utf-8"))
@@ -303,3 +303,41 @@ def _normalize_xlsx_value(value: Any) -> Any:
     if isinstance(value, dt.time):
         return {"$type": "time", "value": value.isoformat()}
     return value
+
+
+def from_ndjson(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Document:
+    """Import ordinary NDJSON: one JSON object per non-empty line."""
+    close = False
+    if isinstance(source, (str, Path)):
+        source = open(source, "r", encoding=encoding)
+        close = True
+    try:
+        records = []
+        for line_number, line in enumerate(source, 1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Invalid NDJSON on line {line_number}: {exc}") from exc
+            if not isinstance(value, dict):
+                raise ValueError(f"NDJSON line {line_number} must contain a JSON object")
+            records.append(Record(value, id=str(len(records) + 1)))
+        return Document(records=records, metadata={"source_format": "ndjson"})
+    finally:
+        if close:
+            source.close()
+
+
+def to_ndjson(document: Document, target: str | Path | TextIO | None = None, *,
+              encoding: str = "utf-8") -> str | None:
+    """Export record data as ordinary newline-delimited JSON objects."""
+    content = "".join(json.dumps(record.data, ensure_ascii=False, separators=(",", ":"),
+                                 allow_nan=False) + "\\n" for record in document.records)
+    if target is None:
+        return content
+    if isinstance(target, (str, Path)):
+        Path(target).write_text(content, encoding=encoding)
+    else:
+        target.write(content)
+    return None
