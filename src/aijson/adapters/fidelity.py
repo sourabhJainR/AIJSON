@@ -72,3 +72,10 @@ def restore_unknown_fields(events: list[dict[str, Any]], payload: dict[str, Any]
             if isinstance(provider_data, dict):
                 result.update(deepcopy(provider_data.get("unknown_fields") or {}))
     return result
+
+
+
+def provider_content_part(part: dict[str, Any], provider: str) -> dict[str, Any]:
+    """Restore the original provider block when a canonical part retains it."""
+    raw = ((part.get("extensions") or {}).get(provider) or {}).get("raw_part")
+    return deepcopy(raw) if isinstance(raw, dict) else deepcopy(part)
