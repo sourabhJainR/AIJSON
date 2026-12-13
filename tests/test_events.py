@@ -57,7 +57,7 @@ def test_anthropic_and_google_adapters():
 
 def test_tool_results_convert_in_both_directions():
     openai_events = openai.from_provider({"choices": [{"message": {
-        "role": "tool", "tool_call_id": "c1", "name": "search", "content": "{\\"ok\\":true}"
+        "role": "tool", "tool_call_id": "c1", "name": "search", "content": '{"ok":true}'
     }}]})
     assert openai_events[0]["type"] == "tool_result"
     assert openai.to_provider(openai_events)["messages"][0]["role"] == "tool"
