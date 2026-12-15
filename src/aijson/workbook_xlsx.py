@@ -174,6 +174,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
             )
             sheets.append(sheet)
         workbook = Workbook(
+            sheets=sheets,
             id=Path(source).stem, title=book.properties.title,
             date_system="1904" if book.epoch.year == 1904 else "1900",
             locale=None,
