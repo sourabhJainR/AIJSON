@@ -99,7 +99,7 @@ def _validation_dict(validation: Any) -> dict[str, Any]:
 
 
 def from_xlsx(source: str | Path, *, preserve_package: bool = True,
-              keep_vba: bool = False) -> tuple[Workbook, ConversionReport]:
+              keep_vba: bool = False, max_cells: int = 5_000_000) -> tuple[Workbook, ConversionReport]:
     """Read all worksheets and common workbook features from an XLSX/XLSM file."""
     openpyxl, _ = _load_openpyxl()
     _check_package(source)
@@ -115,6 +115,10 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
         styles = {str(index): list(style) for index, style in enumerate(book._cell_styles)}
         sheets: list[Sheet] = []
         for index, ws in enumerate(book.worksheets):
+            if ws.max_row * ws.max_column > max_cells:
+                raise ValueError(
+                    f"worksheet {ws.title!r} exceeds the configured {max_cells:,}-cell limit"
+                )
             cells: list[Cell] = []
             for row in ws.iter_rows():
                 for item in row:
@@ -122,6 +126,8 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                         continue
                     formula = None
                     value = _typed(item.value)
+                    if item.data_type == "e":
+                        value = {"type": "error", "value": str(item.value)}
                     if isinstance(item.value, str) and item.value.startswith("="):
                         formula = Formula(item.value, cached_value=None)
                         value = None
@@ -261,6 +267,8 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
                 target_cell.value = cell.formula.expression
             else:
                 target_cell.value = _python_value(cell.value)
+                if cell.value and cell.value.get("type") == "error":
+                    target_cell.data_type = "e"
             if cell.style_id is not None:
                 try:
                     target_cell._style = book._cell_styles[int(cell.style_id)]
