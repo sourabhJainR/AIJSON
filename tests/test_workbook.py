@@ -63,3 +63,20 @@ def test_conversion_report_marks_loss():
                               dropped=[ConversionIssue("FORMULA_DROPPED", "Formula cannot be represented")])
     assert report.lossless is False
     assert report.to_dict()["dropped"][0]["code"] == "FORMULA_DROPPED"
+
+
+def test_unknown_fields_at_every_model_level_are_preserved():
+    payload = sample_workbook().to_dict()
+    payload["future_root"] = {"v": 1}
+    payload["workbook"]["future_workbook"] = "keep"
+    payload["workbook"]["sheets"][0]["future_sheet"] = [1, 2]
+    payload["workbook"]["sheets"][0]["cells"][0]["future_cell"] = True
+    payload["workbook"]["sheets"][0]["cells"][0]["formula"]["future_formula"] = "x"
+    restored = Workbook.from_dict(payload).to_dict()
+    assert restored["workbook"]["extensions"]["org.aijson.unknown_fields"]["future_workbook"] == "keep"
+    assert restored["workbook"]["extensions"]["org.aijson.unknown_root"]["future_root"] == {"v": 1}
+    sheet = restored["workbook"]["sheets"][0]
+    assert sheet["extensions"]["org.aijson.unknown_fields"]["future_sheet"] == [1, 2]
+    cell = sheet["cells"][0]
+    assert cell["extensions"]["org.aijson.unknown_fields"]["future_cell"] is True
+    assert cell["formula"]["extensions"]["org.aijson.unknown_fields"]["future_formula"] == "x"
