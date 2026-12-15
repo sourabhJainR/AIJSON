@@ -5,11 +5,10 @@ It never accesses files, networks, Python attributes or arbitrary callables.
 """
 from __future__ import annotations
 
-import math
 import re
 from typing import Any
 
-from .workbook import Cell, Sheet, _CELL_ADDRESS, _address_sort_key
+from .workbook import Sheet, _CELL_ADDRESS, _address_sort_key
 
 _TOKEN = re.compile(
     r'\s*(?:(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|("(?:[^"]|"")*")|'
