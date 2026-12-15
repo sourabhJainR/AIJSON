@@ -227,7 +227,10 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
         if cell is None:
             return None
         if cell.formula is not None:
-            return calculate(reference)
+            calculated = calculate(reference)
+            if calculated.get("type") == "error":
+                raise FormulaError(str(calculated.get("value")))
+            return calculated.get("value")
         return cell.value.get("value") if cell.value else None
 
     def calculate(address: str) -> dict[str, Any]:
