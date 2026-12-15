@@ -1,11 +1,10 @@
 """Small, dependency-free spreadsheet operations over the canonical workbook model."""
 from __future__ import annotations
 
-from copy import deepcopy
 from typing import Any, Callable, Iterable, Iterator, Mapping
 
 from .models import Document, Record
-from .workbook import Cell, Sheet, Workbook, _address_sort_key, _validate_address
+from .workbook import Cell, Sheet, Workbook, _validate_address
 
 
 def get_cell(sheet: Sheet, address: str) -> Cell | None:
