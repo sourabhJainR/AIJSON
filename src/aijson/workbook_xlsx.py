@@ -1,0 +1,321 @@
+"""Loss-aware XLSX workbook import/export.
+
+The adapter uses openpyxl as an optional dependency. It never evaluates formulas,
+opens external links, or executes macros. Unsupported package parts are reported.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import zipfile
+from copy import copy
+from pathlib import Path
+from typing import Any
+
+from .workbook import Cell, ConversionIssue, ConversionReport, Formula, Sheet, Workbook
+
+XLSX_NAMESPACE = "org.aijson.xlsx"
+MAX_COMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
+MAX_ZIP_ENTRIES = 10_000
+
+
+def _load_openpyxl():
+    try:
+        import openpyxl
+        from openpyxl.styles.cell_style import StyleArray
+        return openpyxl, StyleArray
+    except ImportError as exc:
+        raise ImportError("XLSX workbook support requires: pip install aijson[xlsx]") from exc
+
+
+def _check_package(path: str | Path) -> None:
+    file_path = Path(path)
+    if file_path.stat().st_size > MAX_COMPRESSED_BYTES:
+        raise ValueError("XLSX package exceeds the configured compressed-size limit")
+    with zipfile.ZipFile(file_path) as archive:
+        entries = archive.infolist()
+        if len(entries) > MAX_ZIP_ENTRIES:
+            raise ValueError("XLSX package contains too many ZIP entries")
+        total = sum(item.file_size for item in entries)
+        if total > MAX_UNCOMPRESSED_BYTES:
+            raise ValueError("XLSX package exceeds the configured uncompressed-size limit")
+        for item in entries:
+            name = item.filename.replace("\\", "/")
+            if name.startswith("/") or any(part == ".." for part in name.split("/")):
+                raise ValueError("XLSX package contains an unsafe ZIP path")
+            if item.file_size and item.compress_size == 0:
+                raise ValueError("XLSX package contains a suspicious compressed entry")
+            if item.compress_size and item.file_size / item.compress_size > 1000:
+                raise ValueError("XLSX package contains a suspicious compression ratio")
+
+
+def _typed(value: Any) -> dict[str, Any] | None:
+    import datetime as dt
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return {"type": "boolean", "value": value}
+    if isinstance(value, dt.datetime):
+        return {"type": "datetime", "value": value.isoformat()}
+    if isinstance(value, dt.date):
+        return {"type": "date", "value": value.isoformat()}
+    if isinstance(value, dt.time):
+        return {"type": "time", "value": value.isoformat()}
+    if isinstance(value, dt.timedelta):
+        return {"type": "duration", "value": value.total_seconds()}
+    if isinstance(value, (int, float)):
+        return {"type": "number", "value": value}
+    if isinstance(value, str):
+        return {"type": "string", "value": value}
+    return {"type": "string", "value": str(value)}
+
+
+def _python_value(value: dict[str, Any] | None) -> Any:
+    import datetime as dt
+    if value is None:
+        return None
+    kind, raw = value.get("type"), value.get("value")
+    if kind == "date":
+        return dt.date.fromisoformat(raw)
+    if kind == "datetime":
+        return dt.datetime.fromisoformat(raw)
+    if kind == "time":
+        return dt.time.fromisoformat(raw)
+    if kind == "duration":
+        return dt.timedelta(seconds=float(raw))
+    if kind in {"string", "number", "boolean", "error"}:
+        return raw
+    if kind == "blank":
+        return None
+    raise ValueError(f"unsupported AIJSON cell value type: {kind!r}")
+
+
+def _validation_dict(validation: Any) -> dict[str, Any]:
+    keys = ("type", "operator", "formula1", "formula2", "allow_blank",
+            "showDropDown", "showInputMessage", "showErrorMessage",
+            "errorTitle", "error", "promptTitle", "prompt")
+    return {key: getattr(validation, key, None) for key in keys}
+
+
+def from_xlsx(source: str | Path, *, preserve_package: bool = True,
+              keep_vba: bool = False) -> tuple[Workbook, ConversionReport]:
+    """Read all worksheets and common workbook features from an XLSX/XLSM file."""
+    openpyxl, _ = _load_openpyxl()
+    _check_package(source)
+    raw = Path(source).read_bytes() if preserve_package else None
+    if keep_vba and str(source).lower().endswith(".xlsm"):
+        load_kwargs = {"keep_vba": True}
+    else:
+        load_kwargs = {}
+    book = openpyxl.load_workbook(source, data_only=False, read_only=False,
+                                  keep_links=False, **load_kwargs)
+    report = ConversionReport("xlsx", "aijson-workbook")
+    try:
+        styles = {str(index): list(style) for index, style in enumerate(book._cell_styles)}
+        sheets: list[Sheet] = []
+        for index, ws in enumerate(book.worksheets):
+            cells: list[Cell] = []
+            for row in ws.iter_rows():
+                for item in row:
+                    if item.value is None and not item.has_style and not item.hyperlink and not item.comment:
+                        continue
+                    formula = None
+                    value = _typed(item.value)
+                    if isinstance(item.value, str) and item.value.startswith("="):
+                        formula = Formula(item.value, cached_value=None)
+                        value = None
+                    cells.append(Cell(
+                        address=item.coordinate,
+                        value=value,
+                        formula=formula,
+                        style_id=str(item.style_id) if item.has_style else None,
+                        hyperlink={"target": item.hyperlink.target, "tooltip": item.hyperlink.tooltip}
+                        if item.hyperlink else None,
+                        comment={"text": item.comment.text, "author": item.comment.author}
+                        if item.comment else None,
+                    ))
+            sheet = Sheet(
+                id=f"sheet-{index + 1}",
+                name=ws.title,
+                cells=cells,
+                visibility={"visible": "visible", "hidden": "hidden",
+                            "veryHidden": "very_hidden"}.get(ws.sheet_state, "visible"),
+                merges=[str(item) for item in ws.merged_cells.ranges],
+                dimensions={
+                    "max_row": ws.max_row, "max_column": ws.max_column,
+                    "freeze_panes": ws.freeze_panes,
+                    "auto_filter": {"ref": ws.auto_filter.ref} if ws.auto_filter.ref else {},
+                    "row_dimensions": {
+                        str(key): {"height": dim.height, "hidden": dim.hidden,
+                                   "outline_level": dim.outlineLevel}
+                        for key, dim in ws.row_dimensions.items()
+                        if dim.height is not None or dim.hidden or dim.outlineLevel
+                    },
+                    "column_dimensions": {
+                        str(key): {"width": dim.width, "hidden": dim.hidden,
+                                   "outline_level": dim.outlineLevel}
+                        for key, dim in ws.column_dimensions.items()
+                        if dim.width is not None or dim.hidden or dim.outlineLevel
+                    },
+                },
+                tables=[{"name": table.name, "display_name": table.displayName,
+                         "ref": table.ref, "style": table.tableStyleInfo.name
+                         if table.tableStyleInfo else None}
+                        for table in ws.tables.values()],
+                validations=[_validation_dict(item) for item in ws.data_validations.dataValidation],
+                extensions={"org.openpyxl": {"sheet_state": ws.sheet_state}},
+            )
+            sheets.append(sheet)
+        workbook = Workbook(
+            id=Path(source).stem, title=book.properties.title,
+            date_system="1904" if book.epoch.year == 1904 else "1900",
+            locale=None,
+            calculation={"mode": getattr(book.calculation, "calcMode", None),
+                         "full_calc_on_load": getattr(book.calculation, "fullCalcOnLoad", None),
+                         "force_full_calc": getattr(book.calculation, "forceFullCalc", None)},
+            styles=styles,
+            defined_names=[{"name": item.name, "attr_text": item.attr_text,
+                             "local_sheet_id": item.localSheetId}
+                            for item in book.defined_names.values()],
+            properties={"creator": book.properties.creator, "title": book.properties.title,
+                        "subject": book.properties.subject, "description": book.properties.description,
+                        "keywords": book.properties.keywords, "category": book.properties.category},
+            extensions={},
+        )
+        if raw is not None:
+            snapshot = json.dumps(workbook.to_dict(), sort_keys=True, separators=(",", ":"))
+            import base64
+            workbook.extensions[XLSX_NAMESPACE] = {
+                "source_package_b64": base64.b64encode(raw).decode("ascii"),
+                "snapshot_sha256": hashlib.sha256(snapshot.encode("utf-8")).hexdigest(),
+                "source_suffix": Path(source).suffix.lower(),
+            }
+            report.preserved.append("original OOXML package (opaque, inert)")
+        report.preserved.extend(["worksheets", "cell values", "formula expressions",
+                                 "merged ranges", "visibility", "row/column dimensions",
+                                 "freeze panes", "data validations", "defined names", "styles"])
+        report.warnings.append(ConversionIssue(
+            "FORMULA_CACHE_UNAVAILABLE",
+            "openpyxl exposes formula source but not cached formula results; cached values are not reconstructed.",
+            severity="warning", source_feature="formula cached result"))
+        if any(ws._charts or ws._images for ws in book.worksheets):
+            report.unsupported.append(ConversionIssue(
+                "DRAWING_MODEL_PARTIAL",
+                "Charts and images are retained only in the opaque original package for unchanged round-trips.",
+                source_feature="charts/images"))
+        if keep_vba:
+            report.warnings.append(ConversionIssue(
+                "VBA_PRESERVATION_REQUIRES_OPAQUE_PACKAGE",
+                "VBA payload is retained in the original package only when the source is XLSM; editing/export requires explicit macro-preservation handling.",
+                source_feature="VBA"))
+        return workbook, report
+    finally:
+        book.close()
+
+
+def to_xlsx(workbook: Workbook, target: str | Path, *,
+            strict: bool = False, preserve_opaque_package: bool = True) -> ConversionReport:
+    """Write a workbook. Unchanged imported workbooks can be emitted byte-for-byte."""
+    openpyxl, StyleArray = _load_openpyxl()
+    report = ConversionReport("aijson-workbook", "xlsx")
+    opaque = workbook.extensions.get(XLSX_NAMESPACE, {})
+    if preserve_opaque_package and isinstance(opaque, dict) and opaque.get("source_package_b64"):
+        snapshot_payload = workbook.to_dict()
+        snapshot_payload["workbook"].pop("extensions", None)
+        # The original snapshot was taken before adding this adapter's own extension.
+        snapshot = json.dumps(snapshot_payload, sort_keys=True, separators=(",", ":"))
+        digest = hashlib.sha256(snapshot.encode("utf-8")).hexdigest()
+        if digest == opaque.get("snapshot_sha256"):
+            import base64
+            Path(target).write_bytes(base64.b64decode(opaque["source_package_b64"]))
+            report.preserved.append("original OOXML package (byte-for-byte)")
+            return report
+    if strict and opaque.get("source_package_b64"):
+        raise ValueError("strict export refuses to rebuild an edited workbook with opaque source parts")
+    book = openpyxl.Workbook()
+    if workbook.sheets:
+        book.remove(book.active)
+    book.epoch = openpyxl.utils.datetime.CALENDAR_MAC_1904 if workbook.date_system == "1904" else openpyxl.utils.datetime.CALENDAR_WINDOWS_1900
+    for key, value in workbook.properties.items():
+        if hasattr(book.properties, key) and value is not None:
+            setattr(book.properties, key, value)
+    for style_key, style_values in workbook.styles.items():
+        try:
+            while len(book._cell_styles) <= int(style_key):
+                book._cell_styles.append(StyleArray())
+            book._cell_styles[int(style_key)] = StyleArray(*style_values)
+        except (TypeError, ValueError):
+            report.warnings.append(ConversionIssue("STYLE_NOT_RESTORED",
+                f"Could not restore style {style_key}", source_feature="style"))
+    for sheet_index, sheet in enumerate(workbook.sheets):
+        ws = book.create_sheet(sheet.name)
+        ws.sheet_state = {"visible": "visible", "hidden": "hidden",
+                          "very_hidden": "veryHidden"}[sheet.visibility]
+        for cell in sheet.cells:
+            target_cell = ws[cell.address]
+            if cell.formula is not None:
+                target_cell.value = cell.formula.expression
+            else:
+                target_cell.value = _python_value(cell.value)
+            if cell.style_id is not None:
+                try:
+                    target_cell._style = book._cell_styles[int(cell.style_id)]
+                except (IndexError, ValueError):
+                    report.warnings.append(ConversionIssue("UNKNOWN_STYLE_ID",
+                        f"Style {cell.style_id} not found", path=f"{sheet.name}!{cell.address}"))
+            if cell.hyperlink:
+                target_cell.hyperlink = cell.hyperlink.get("target")
+                target_cell.tooltip = cell.hyperlink.get("tooltip")
+            if cell.comment:
+                from openpyxl.comments import Comment
+                target_cell.comment = Comment(cell.comment.get("text", ""),
+                                               cell.comment.get("author", "AIJSON"))
+        for merged in sheet.merges:
+            ws.merge_cells(merged)
+        dims = sheet.dimensions
+        if dims.get("freeze_panes"):
+            ws.freeze_panes = dims["freeze_panes"]
+        if dims.get("auto_filter", {}).get("ref"):
+            ws.auto_filter.ref = dims["auto_filter"]["ref"]
+        for key, values in dims.get("row_dimensions", {}).items():
+            dim = ws.row_dimensions[int(key)]
+            dim.height, dim.hidden, dim.outlineLevel = values.get("height"), values.get("hidden", False), values.get("outline_level", 0)
+        for key, values in dims.get("column_dimensions", {}).items():
+            dim = ws.column_dimensions[key]
+            dim.width, dim.hidden, dim.outlineLevel = values.get("width"), values.get("hidden", False), values.get("outline_level", 0)
+        for item in sheet.validations:
+            try:
+                from openpyxl.worksheet.datavalidation import DataValidation
+                allowed = {key: value for key, value in item.items()
+                           if key in {"type", "operator", "formula1", "formula2", "allow_blank",
+                                      "showDropDown", "showInputMessage", "showErrorMessage",
+                                      "errorTitle", "error", "promptTitle", "prompt"} and value is not None}
+                ws.add_data_validation(DataValidation(**allowed))
+            except (TypeError, ValueError) as exc:
+                report.unsupported.append(ConversionIssue("VALIDATION_NOT_RESTORED",
+                    str(exc), path=sheet.name, source_feature="data validation"))
+        for table in sheet.tables:
+            try:
+                from openpyxl.worksheet.table import Table, TableStyleInfo
+                name = table.get("display_name") or table.get("name")
+                obj = Table(displayName=name, ref=table["ref"])
+                if table.get("style"):
+                    obj.tableStyleInfo = TableStyleInfo(name=table["style"],
+                        showFirstColumn=False, showLastColumn=False,
+                        showRowStripes=True, showColumnStripes=False)
+                ws.add_table(obj)
+            except (KeyError, TypeError, ValueError) as exc:
+                report.unsupported.append(ConversionIssue("TABLE_NOT_RESTORED",
+                    str(exc), path=sheet.name, source_feature="table"))
+    report.preserved.extend(["worksheets", "cell values", "formula expressions",
+                             "styles", "merged ranges", "dimensions", "validations", "tables"])
+    if opaque.get("source_package_b64"):
+        report.unsupported.append(ConversionIssue(
+            "OPAQUE_PARTS_NOT_RESTORED",
+            "Workbook was edited; opaque source package parts such as charts, drawings, macros or extensions were not merged into the rebuilt file.",
+            source_feature="opaque OOXML package parts"))
+    if strict and not report.lossless:
+        raise ValueError("strict XLSX export would lose unsupported features")
+    book.save(target)
+    return report
