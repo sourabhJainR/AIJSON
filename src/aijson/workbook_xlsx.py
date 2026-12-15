@@ -94,7 +94,7 @@ def _python_value(value: dict[str, Any] | None) -> Any:
 def _validation_dict(validation: Any) -> dict[str, Any]:
     keys = ("type", "operator", "formula1", "formula2", "allow_blank",
             "showDropDown", "showInputMessage", "showErrorMessage",
-            "errorTitle", "error", "promptTitle", "prompt")
+            "errorTitle", "error", "promptTitle", "prompt", "sqref")
     return {key: getattr(validation, key, None) for key in keys}
 
 
@@ -200,10 +200,13 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
             "openpyxl exposes formula source but not cached formula results; cached values are not reconstructed.",
             severity="warning", source_feature="formula cached result"))
         if any(ws._charts or ws._images for ws in book.worksheets):
-            report.unsupported.append(ConversionIssue(
-                "DRAWING_MODEL_PARTIAL",
-                "Charts and images are retained only in the opaque original package for unchanged round-trips.",
-                source_feature="charts/images"))
+            if raw is not None:
+                report.preserved.append("charts/images as opaque original package parts")
+            else:
+                report.unsupported.append(ConversionIssue(
+                    "DRAWING_MODEL_PARTIAL",
+                    "Charts and images are not yet represented in the editable workbook model.",
+                    source_feature="charts/images"))
         if keep_vba:
             report.warnings.append(ConversionIssue(
                 "VBA_PRESERVATION_REQUIRES_OPAQUE_PACKAGE",
@@ -291,7 +294,10 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
                            if key in {"type", "operator", "formula1", "formula2", "allow_blank",
                                       "showDropDown", "showInputMessage", "showErrorMessage",
                                       "errorTitle", "error", "promptTitle", "prompt"} and value is not None}
-                ws.add_data_validation(DataValidation(**allowed))
+                validation = DataValidation(**allowed)
+                ws.add_data_validation(validation)
+                if item.get("sqref"):
+                    validation.add(item["sqref"])
             except (TypeError, ValueError) as exc:
                 report.unsupported.append(ConversionIssue("VALIDATION_NOT_RESTORED",
                     str(exc), path=sheet.name, source_feature="data validation"))
