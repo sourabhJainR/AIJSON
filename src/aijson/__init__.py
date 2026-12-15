@@ -29,5 +29,7 @@ __all__ = [
     "from_yaml", "to_yaml", "from_ndjson", "to_ndjson", "from_toon", "to_toon",
     "FormatCandidate", "FormatSelection", "select_format",
     "WORKBOOK_MODEL_VERSION", "Workbook", "Sheet", "Cell", "Formula",
-    "ConversionIssue", "ConversionReport", "read_workbook_xlsx", "write_workbook_xlsx",\n    "FormulaError", "calculate_sheet", "get_cell", "set_value", "set_formula",\n    "iter_range", "append_rows", "filter_rows", "sort_rows",\n    "workbook_from_records", "workbook_to_records",
+    "ConversionIssue", "ConversionReport", "read_workbook_xlsx", "write_workbook_xlsx",
+    "FormulaError", "calculate_sheet", "get_cell", "set_value", "set_formula",
+    "iter_range", "append_rows", "filter_rows", "sort_rows",\n    "workbook_from_records", "workbook_to_records",
 ]
