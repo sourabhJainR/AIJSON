@@ -1,0 +1,277 @@
+"""Restricted, deterministic formula evaluation for AIJSON worksheets.
+
+This is an opt-in calculation helper, not an Excel-complete calculation engine.
+It never accesses files, networks, Python attributes or arbitrary callables.
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+from .workbook import Cell, Sheet, _CELL_ADDRESS, _address_sort_key
+
+_TOKEN = re.compile(
+    r'\s*(?:(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|("(?:[^"]|"")*")|'
+    r'([A-Za-z]{1,3}[1-9][0-9]*)|([A-Za-z_][A-Za-z0-9_.]*)|'
+    r'(<=|>=|<>|[+\-*/^&%=(),:<>]))'
+)
+_PRECEDENCE = {"=": 1, "<>": 1, "<": 1, ">": 1, "<=": 1, ">=": 1,
+               "&": 2, "+": 3, "-": 3, "*": 4, "/": 4, "^": 5}
+
+
+class FormulaError(ValueError):
+    """Raised when a formula is invalid or cannot be calculated safely."""
+
+
+class _Parser:
+    def __init__(self, expression: str, resolve):
+        self.resolve = resolve
+        self.tokens: list[tuple[str, str]] = []
+        position = 0
+        while position < len(expression):
+            match = _TOKEN.match(expression, position)
+            if not match:
+                raise FormulaError(f"unsupported formula syntax near {expression[position:position+20]!r}")
+            number, string, ref, name, operator = match.groups()
+            if number is not None:
+                self.tokens.append(("number", number))
+            elif string is not None:
+                self.tokens.append(("string", string[1:-1].replace('""', '"')))
+            elif ref is not None:
+                self.tokens.append(("ref", ref.upper()))
+            elif name is not None:
+                self.tokens.append(("name", name.upper()))
+            else:
+                self.tokens.append(("op", operator))
+            position = match.end()
+        self.tokens.append(("eof", ""))
+        self.index = 0
+
+    def peek(self) -> tuple[str, str]:
+        return self.tokens[self.index]
+
+    def take(self) -> tuple[str, str]:
+        token = self.peek()
+        self.index += 1
+        return token
+
+    def parse(self) -> Any:
+        value = self.expression(0)
+        if self.peek()[0] != "eof":
+            raise FormulaError(f"unexpected token {self.peek()[1]!r}")
+        return value
+
+    def expression(self, minimum: int) -> Any:
+        left = self.primary()
+        while self.peek()[0] == "op" and self.peek()[1] in _PRECEDENCE:
+            operator = self.peek()[1]
+            precedence = _PRECEDENCE[operator]
+            if precedence < minimum:
+                break
+            self.take()
+            right = self.expression(precedence + (0 if operator == "^" else 1))
+            left = self.apply(operator, left, right)
+        return left
+
+    def primary(self) -> Any:
+        kind, value = self.take()
+        if kind == "number":
+            return float(value) if any(char in value for char in ".eE") else int(value)
+        if kind == "string":
+            return value
+        if kind == "ref":
+            if self.peek() == ("op", ":"):
+                self.take()
+                next_kind, last = self.take()
+                if next_kind != "ref":
+                    raise FormulaError("range endpoint must be a cell reference")
+                return self.resolve(value + ":" + last)
+            return self.resolve(value)
+        if kind == "name":
+            if value in {"TRUE", "FALSE"}:
+                return value == "TRUE"
+            if self.peek() != ("op", "("):
+                raise FormulaError(f"unknown name: {value}")
+            self.take()
+            args = []
+            if self.peek() != ("op", ")"):
+                while True:
+                    args.append(self.expression(0))
+                    if self.peek() != ("op", ","):
+                        break
+                    self.take()
+            if self.take() != ("op", ")"):
+                raise FormulaError("missing closing parenthesis")
+            return self.call(value, args)
+        if kind == "op" and value in {"+", "-"}:
+            operand = self.expression(6)
+            return operand if value == "+" else -_number(operand)
+        if kind == "op" and value == "(":
+            result = self.expression(0)
+            if self.take() != ("op", ")"):
+                raise FormulaError("missing closing parenthesis")
+            return result
+        raise FormulaError(f"unexpected token: {value!r}")
+
+    @staticmethod
+    def apply(operator: str, left: Any, right: Any) -> Any:
+        if operator == "&":
+            return str(left if left is not None else "") + str(right if right is not None else "")
+        if operator == "=":
+            return left == right
+        if operator == "<>":
+            return left != right
+        if operator == "<":
+            return left < right
+        if operator == ">":
+            return left > right
+        if operator == "<=":
+            return left <= right
+        if operator == ">=":
+            return left >= right
+        a, b = _number(left), _number(right)
+        if operator == "+":
+            return a + b
+        if operator == "-":
+            return a - b
+        if operator == "*":
+            return a * b
+        if operator == "/":
+            if b == 0:
+                raise FormulaError("#DIV/0!")
+            return a / b
+        if operator == "^":
+            return a ** b
+        raise FormulaError(f"unsupported operator: {operator}")
+
+    @staticmethod
+    def call(name: str, args: list[Any]) -> Any:
+        values = [item for arg in args for item in (arg if isinstance(arg, list) else [arg])]
+        numbers = [_number(item) for item in values if isinstance(item, (int, float)) and not isinstance(item, bool)]
+        if name == "SUM":
+            return sum(numbers)
+        if name == "AVERAGE":
+            if not numbers:
+                raise FormulaError("#DIV/0!")
+            return sum(numbers) / len(numbers)
+        if name == "MIN":
+            return min(numbers) if numbers else 0
+        if name == "MAX":
+            return max(numbers) if numbers else 0
+        if name == "COUNT":
+            return len(numbers)
+        if name == "COUNTA":
+            return sum(item is not None and item != "" for item in values)
+        if name == "IF":
+            if len(args) not in {2, 3}:
+                raise FormulaError("IF expects 2 or 3 arguments")
+            return args[1] if args[0] else (args[2] if len(args) == 3 else False)
+        if name == "AND":
+            return all(bool(item) for item in values)
+        if name == "OR":
+            return any(bool(item) for item in values)
+        if name == "NOT":
+            return not bool(args[0])
+        if name == "ABS":
+            return abs(_number(args[0]))
+        if name == "ROUND":
+            return round(_number(args[0]), int(args[1]) if len(args) > 1 else 0)
+        if name == "LEN":
+            return len(str(args[0]))
+        if name == "CONCAT":
+            return "".join(str(item) for item in values if item is not None)
+        if name == "LOWER":
+            return str(args[0]).lower()
+        if name == "UPPER":
+            return str(args[0]).upper()
+        raise FormulaError(f"unsupported function: {name}")
+
+
+def _number(value: Any) -> float | int:
+    if value is None or value == "":
+        return 0
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, (int, float)):
+        return value
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        raise FormulaError(f"value is not numeric: {value!r}") from exc
+
+
+def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str, dict[str, Any]]:
+    """Calculate formulas in one sheet; unsupported functions return typed errors.
+
+    Formula evaluation is explicitly opt-in. The supported function list is intentionally
+    small and deterministic; this is not a replacement for Excel's calculation engine.
+    """
+    cells = {cell.address: cell for cell in sheet.cells}
+    results: dict[str, dict[str, Any]] = {}
+    active: set[str] = set()
+
+    def resolve(reference: str) -> Any:
+        if ":" in reference:
+            start, end = reference.split(":", 1)
+            a, b = _CELL_ADDRESS.fullmatch(start), _CELL_ADDRESS.fullmatch(end)
+            if not a or not b:
+                raise FormulaError(f"invalid range: {reference}")
+            r1, r2 = int(a.group(2)), int(b.group(2))
+            c1, c2 = _col(a.group(1)), _col(b.group(1))
+            if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
+                raise FormulaError("range is reversed or exceeds 100,000 cells")
+            return [resolve(f"{_letters(col)}{row}")
+                    for row in range(r1, r2+1) for col in range(c1, c2+1)]
+        cell = cells.get(reference)
+        if cell is None:
+            return None
+        if cell.formula is not None:
+            return calculate(reference)
+        return cell.value.get("value") if cell.value else None
+
+    def calculate(address: str) -> dict[str, Any]:
+        if address in results:
+            return results[address]
+        if address in active:
+            raise FormulaError("#CIRCULAR!")
+        cell = cells[address]
+        if cell.formula is None:
+            return cell.value or {"type": "blank", "value": None}
+        active.add(address)
+        try:
+            expression = cell.formula.expression
+            if expression.startswith("="):
+                expression = expression[1:]
+            value = _Parser(expression, resolve).parse()
+            result = {"type": "boolean" if isinstance(value, bool) else
+                      "number" if isinstance(value, (int, float)) else "string",
+                      "value": value}
+        except (FormulaError, ArithmeticError, ValueError, TypeError) as exc:
+            result = {"type": "error", "value": str(exc) if str(exc).startswith("#") else "#VALUE!"}
+        finally:
+            active.discard(address)
+        results[address] = result
+        if overwrite_cached:
+            cell.formula.cached_value = result
+        return result
+
+    for cell in sorted(sheet.cells, key=lambda item: _address_sort_key(item.address)):
+        if cell.formula is not None:
+            calculate(cell.address)
+    return results
+
+
+def _col(letters: str) -> int:
+    number = 0
+    for char in letters.upper():
+        number = number * 26 + ord(char) - 64
+    return number
+
+
+def _letters(number: int) -> str:
+    result = ""
+    while number:
+        number, remainder = divmod(number - 1, 26)
+        result = chr(65 + remainder) + result
+    return result
