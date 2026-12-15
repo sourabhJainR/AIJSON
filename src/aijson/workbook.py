@@ -51,7 +51,12 @@ class Formula:
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "Formula":
-        return cls(**value)
+        data = dict(value)
+        known = {"expression", "dialect", "cached_value", "attributes", "extensions"}
+        unknown = {key: data.pop(key) for key in list(data) if key not in known}
+        if unknown:
+            data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
+        return cls(**data)
 
 
 @dataclass(slots=True)
@@ -98,6 +103,10 @@ class Cell:
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "Cell":
         data = dict(value)
+        known = {"address", "value", "formula", "style_id", "hyperlink", "comment", "extensions"}
+        unknown = {key: data.pop(key) for key in list(data) if key not in known}
+        if unknown:
+            data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
         if isinstance(data.get("formula"), dict):
             data["formula"] = Formula.from_dict(data["formula"])
         return cls(**data)
@@ -153,6 +162,11 @@ class Sheet:
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "Sheet":
         data = dict(value)
+        known = {"id", "name", "cells", "kind", "visibility", "merges", "dimensions",
+                 "tables", "validations", "conditional_formats", "drawings", "extensions"}
+        unknown = {key: data.pop(key) for key in list(data) if key not in known}
+        if unknown:
+            data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
         data["cells"] = [Cell.from_dict(cell) for cell in data.get("cells", [])]
         return cls(**data)
 
@@ -220,8 +234,18 @@ class Workbook:
         if value.get("kind") != "workbook" or not isinstance(value.get("workbook"), dict):
             raise ValueError("AIJSON workbook payload must have kind='workbook' and a workbook object")
         data = dict(value["workbook"])
+        known = {"sheets", "id", "title", "date_system", "locale", "calculation",
+                 "styles", "defined_names", "properties", "extensions", "version"}
+        unknown = {key: data.pop(key) for key in list(data) if key not in known}
+        if unknown:
+            data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
         data["sheets"] = [Sheet.from_dict(sheet) for sheet in data.get("sheets", [])]
-        return cls(**data)
+        workbook = cls(**data)
+        unknown_root = {key: item for key, item in value.items()
+                        if key not in {"$aijson", "kind", "workbook"}}
+        if unknown_root:
+            workbook.extensions.setdefault("org.aijson.unknown_root", {}).update(unknown_root)
+        return workbook
 
 
 @dataclass(slots=True)
