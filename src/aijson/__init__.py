@@ -31,5 +31,6 @@ __all__ = [
     "WORKBOOK_MODEL_VERSION", "Workbook", "Sheet", "Cell", "Formula",
     "ConversionIssue", "ConversionReport", "read_workbook_xlsx", "write_workbook_xlsx",
     "FormulaError", "calculate_sheet", "get_cell", "set_value", "set_formula",
-    "iter_range", "append_rows", "filter_rows", "sort_rows",\n    "workbook_from_records", "workbook_to_records",
+    "iter_range", "append_rows", "filter_rows", "sort_rows",
+    "workbook_from_records", "workbook_to_records",
 ]
