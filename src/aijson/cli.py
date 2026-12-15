@@ -10,6 +10,8 @@ from .converters import (
     convert, from_csv, from_json, from_ndjson, from_toon, from_xml, from_xlsx, from_yaml,
 )
 from .token_selection import select_format
+from .workbook import Workbook
+from .workbook_xlsx import from_xlsx as read_workbook_xlsx, to_xlsx as write_workbook_xlsx
 
 
 def main() -> int:
@@ -35,8 +37,32 @@ def main() -> int:
     choose.add_argument("--model", required=True, help="exact target model identifier")
     choose.add_argument("-o", "--output", help="write selected representation to this path")
 
+    workbook = sub.add_parser("workbook", help="import and export full spreadsheet workbooks")
+    workbook_actions = workbook.add_subparsers(dest="workbook_action", required=True)
+    import_xlsx = workbook_actions.add_parser("import-xlsx", help="import an XLSX workbook as AIJSON workbook JSON")
+    import_xlsx.add_argument("input")
+    import_xlsx.add_argument("output")
+    export_xlsx = workbook_actions.add_parser("export-xlsx", help="export AIJSON workbook JSON to XLSX")
+    export_xlsx.add_argument("input")
+    export_xlsx.add_argument("output")
+    export_xlsx.add_argument("--strict", action="store_true",
+                             help="fail rather than rebuild an edited workbook with unsupported package parts")
+
     args = parser.parse_args()
     try:
+        if args.command == "workbook":
+            if args.workbook_action == "import-xlsx":
+                model, report = read_workbook_xlsx(args.input)
+                Path(args.output).write_text(
+                    json.dumps(model.to_dict(), ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+            else:
+                payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+                model = Workbook.from_dict(payload)
+                report = write_workbook_xlsx(model, args.output, strict=args.strict)
+            print(json.dumps(report.to_dict(), ensure_ascii=False), file=sys.stderr)
+            return 0
         if args.command == "validate":
             document = loads(Path(args.input).read_text(encoding="utf-8"))
             from .validation import validate

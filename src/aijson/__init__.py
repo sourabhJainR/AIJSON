@@ -10,6 +10,15 @@ from .events import (
 from .models import Document, FORMAT_VERSION, Record
 from .token_selection import FormatCandidate, FormatSelection, select_format
 from .validation import SchemaValidationError, validate
+from .workbook import (
+    WORKBOOK_MODEL_VERSION, Cell, ConversionIssue, ConversionReport, Formula, Sheet, Workbook,
+)
+from .workbook_xlsx import from_xlsx as read_workbook_xlsx, to_xlsx as write_workbook_xlsx
+from .workbook_calc import FormulaError, calculate_sheet
+from .workbook_ops import (
+    append_rows, filter_rows, get_cell, iter_range, set_formula, set_value,
+    sort_rows, workbook_from_records, workbook_to_records,
+)
 
 __all__ = [
     "AIJSONDecodeError", "AIJSONError", "Document", "Record", "FORMAT_VERSION",
@@ -19,4 +28,9 @@ __all__ = [
     "from_json", "to_json", "from_xml", "to_xml", "from_xlsx", "to_xlsx",
     "from_yaml", "to_yaml", "from_ndjson", "to_ndjson", "from_toon", "to_toon",
     "FormatCandidate", "FormatSelection", "select_format",
+    "WORKBOOK_MODEL_VERSION", "Workbook", "Sheet", "Cell", "Formula",
+    "ConversionIssue", "ConversionReport", "read_workbook_xlsx", "write_workbook_xlsx",
+    "FormulaError", "calculate_sheet", "get_cell", "set_value", "set_formula",
+    "iter_range", "append_rows", "filter_rows", "sort_rows",
+    "workbook_from_records", "workbook_to_records",
 ]
