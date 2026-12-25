@@ -90,6 +90,10 @@ class _Parser:
 
     def _expression_inner(self, minimum: int, *, evaluate: bool = True) -> Any:
         left = self.primary(evaluate=evaluate)
+        while self.peek() == ("op", "%"):
+            self.take()
+            if evaluate:
+                left = _number(left) / 100
         while self.peek()[0] == "op" and self.peek()[1] in _PRECEDENCE:
             operator = self.peek()[1]
             precedence = _PRECEDENCE[operator]
@@ -107,10 +111,6 @@ class _Parser:
                     raise FormulaError("#VALUE!") from exc
             else:
                 left = None
-        while self.peek() == ("op", "%"):
-            self.take()
-            if evaluate:
-                left = _number(left) / 100
         return left
 
     def primary(self, *, evaluate: bool = True) -> Any:
