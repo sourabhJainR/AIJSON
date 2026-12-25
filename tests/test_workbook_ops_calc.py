@@ -79,3 +79,12 @@ def test_workbook_calculation_supports_quoted_cross_sheet_references_and_ranges(
     assert results["Forecast"]["B1"]["value"] == 40
     assert results["Forecast"]["B2"]["value"] == 42
     assert results["Forecast"]["B3"]["value"] == 22
+
+
+def test_formula_iferror_lazily_uses_fallback_only_for_errors():
+    sheet = Sheet(id="s", name="Calc")
+    set_formula(sheet, "A1", "=IFERROR(10/0,25)")
+    set_formula(sheet, "A2", '=IFERROR(5,WEBSERVICE("https://invalid.example"))')
+    results = calculate_sheet(sheet)
+    assert results["A1"] == {"type": "number", "value": 25}
+    assert results["A2"] == {"type": "number", "value": 5}
