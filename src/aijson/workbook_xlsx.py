@@ -53,6 +53,55 @@ def _check_package(path: str | Path) -> None:
                 raise ValueError("XLSX package contains a suspicious compression ratio")
 
 
+def _opaque_package_parts(path: str | Path) -> list[str]:
+    """List OOXML parts that the editable model does not reconstruct."""
+    unsupported = []
+    markers = (
+        "xl/pivot", "xl/externalLinks/", "xl/connections.xml", "xl/queryTables/",
+        "xl/slicers/", "xl/slicerCaches/", "xl/activeX/", "xl/embeddings/",
+        "xl/vbaProject.bin", "customXml/", "xl/model/", "xl/threadedComments/",
+        "xl/persons/", "xl/ctrlProps/", "customUI/",
+    )
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        unsupported.extend(name for name in names if name.startswith(markers))
+        for name in names:
+            if name.startswith("xl/drawings/") and name.endswith(".vml"):
+                unsupported.append(name)
+            if name.startswith("xl/drawings/drawing") and name.endswith(".xml"):
+                try:
+                    root = ET.fromstring(archive.read(name))
+                    unsupported_tags = {"sp", "cxnSp", "grpSp", "graphicFrame"}
+                    if any(node.tag.rsplit("}", 1)[-1] in unsupported_tags
+                           for node in root.iter()):
+                        # Chart graphicFrames are represented; shape/connector/group shapes are not.
+                        non_chart_shapes = any(
+                            node.tag.rsplit("}", 1)[-1] in {"sp", "cxnSp", "grpSp"}
+                            for node in root.iter()
+                        )
+                        if non_chart_shapes:
+                            unsupported.append(name)
+                except ET.ParseError:
+                    unsupported.append(name)
+            if name.startswith("xl/charts/chart") and name.endswith(".xml"):
+                try:
+                    root = ET.fromstring(archive.read(name))
+                    if any(node.tag.rsplit("}", 1)[-1] == "extLst" for node in root.iter()):
+                        unsupported.append(name)
+                except ET.ParseError:
+                    unsupported.append(name)
+            if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
+                try:
+                    root = ET.fromstring(archive.read(name))
+                    risky = {"extLst", "legacyDrawing", "legacyDrawingHF", "controls",
+                             "oleObjects", "picture", "webPublishItems"}
+                    if any(node.tag.rsplit("}", 1)[-1] in risky for node in root.iter()):
+                        unsupported.append(name)
+                except ET.ParseError:
+                    unsupported.append(name)
+    return sorted(set(unsupported))
+
+
 def _typed(value: Any) -> dict[str, Any] | None:
     import datetime as dt
     if value is None:
@@ -282,6 +331,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                 "source_package_b64": base64.b64encode(raw).decode("ascii"),
                 "snapshot_sha256": hashlib.sha256(snapshot.encode("utf-8")).hexdigest(),
                 "source_suffix": Path(source).suffix.lower(),
+                "opaque_parts": _opaque_package_parts(source),
             }
             report.preserved.append("original OOXML package (opaque, inert)")
         report.preserved.extend(["worksheets", "cell values", "formula expressions",
@@ -494,11 +544,13 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
         report.transformed.append("first worksheet made visible (Excel workbook requirement)")
     report.preserved.extend(["worksheets", "cell values", "formula expressions",
                              "styles", "merged ranges", "dimensions", "validations", "tables"])
-    if opaque.get("source_package_b64"):
+    for part in opaque_parts:
         report.unsupported.append(ConversionIssue(
-            "OPAQUE_PARTS_NOT_RESTORED",
-            "Workbook was edited; opaque source package parts such as charts, drawings, macros or extensions were not merged into the rebuilt file.",
-            source_feature="opaque OOXML package parts"))
+            "OPAQUE_PART_NOT_RESTORED",
+            f"Edited XLSX rebuild does not restore unsupported package part: {part}",
+            path=part, source_feature="opaque OOXML package part"))
+    if opaque.get("source_package_b64") and not opaque_parts:
+        report.preserved.append("no unmodeled OOXML package parts detected at import")
     if strict and not report.lossless:
         raise ValueError("strict XLSX export would lose unsupported features")
     book.save(target)
