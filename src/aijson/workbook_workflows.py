@@ -223,13 +223,13 @@ def infer_schema(workbook: Workbook, *, sheet: str, reference: str,
             elif isinstance(value, str):
                 try:
                     import datetime as dt
-                    dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
-                    types.add("datetime")
-                except ValueError:
-                    try:
+                    if len(value) == 10:
                         dt.date.fromisoformat(value)
                         types.add("date")
-                    except ValueError:
+                    else:
+                        dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                        types.add("datetime")
+                except ValueError:
                         types.add("string")
             else:
                 types.add(type(value).__name__)
@@ -254,6 +254,8 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
         raise ValueError("selected range is empty")
     headers = [str(value) if value not in (None, "") else f"column_{index+1}"
                for index, value in enumerate(rows[0])]
+    if not isinstance(rules, dict):
+        raise TypeError("rules must be an object keyed by column name")
     unknown = set(rules) - set(headers)
     if unknown:
         raise ValueError("rules refer to unknown columns: " + ", ".join(sorted(unknown)))
@@ -267,7 +269,9 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
             if not isinstance(rule, dict) or set(rule) - allowed:
                 raise ValueError(f"unsupported validation rule for column {name}")
             value = row[column_index] if column_index < len(row) else None
-            location = {"sheet": sheet, "cell": f"column:{name}", "row_index": row_index}
+            source_cell = result["provenance"][row_index-1][column_index]
+            location = {"sheet": sheet, "cell": source_cell["cell"] if source_cell else None,
+                        "column": name, "row_index": row_index}
             if rule.get("required") and value in (None, ""):
                 issues.append({**location, "code": "REQUIRED", "message": "value is required"})
                 continue
@@ -279,6 +283,8 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
                     "string": isinstance(value, str),
                     "number": isinstance(value, (int, float)) and not isinstance(value, bool),
                     "boolean": isinstance(value, bool),
+                    "date": isinstance(value, str) and len(value) == 10 and value[4:5] == "-",
+                    "datetime": isinstance(value, str) and "T" in value,
                 }.get(expected)
                 if valid is None:
                     raise ValueError(f"unsupported validation type: {expected}")
