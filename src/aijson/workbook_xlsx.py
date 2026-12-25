@@ -100,7 +100,7 @@ def _xml_text(node: Any) -> str:
 
 def _serialisable_values(obj: Any) -> dict[str, Any]:
     values = {}
-    for key in tuple(getattr(obj, "__elements__", ())) + tuple(getattr(obj, "__attrs__", ()):
+    for key in tuple(getattr(obj, "__elements__", ())) + tuple(getattr(obj, "__attrs__", ())):
         value = getattr(obj, key, None)
         if value is None or isinstance(value, (str, int, float, bool)):
             values[key] = value
