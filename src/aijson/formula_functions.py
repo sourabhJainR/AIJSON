@@ -97,7 +97,7 @@ def _range_matrix(value: Any) -> list[list[Any]]:
 
 def _supported() -> dict[str, str]:
     groups = {
-        "logical": "AND OR NOT XOR IF IFERROR IFS SWITCH CHOOSE TRUE FALSE",
+        "logical": "AND OR NOT XOR IF IFERROR TRUE FALSE",
         "math": "SUM AVERAGE MIN MAX COUNT COUNTA PRODUCT ABS ROUND ROUNDUP ROUNDDOWN INT MOD POWER SQRT SIGN TRUNC CEILING FLOOR EVEN ODD PI EXP LN LOG LOG10 SIN COS TAN ASIN ACOS ATAN DEGREES RADIANS",
         "text": "LEN LEFT RIGHT MID TRIM LOWER UPPER PROPER CONCAT CONCATENATE TEXTJOIN SUBSTITUTE FIND SEARCH EXACT REPT VALUE CLEAN",
         "date_time": "DATE YEAR MONTH DAY HOUR MINUTE SECOND TIME DATEVALUE EOMONTH WEEKDAY DAYS",
@@ -230,8 +230,8 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
             year, month, day = map(lambda x: int(_number(x)), args[:3])
             year = year + 1900 if year < 1900 else year
             base = dt.date(year, 1, 1)
-            return (base + dt.timedelta(days=(month-1)*30 + day-1)).isoformat() if not 1 <= month <= 12 else (dt.date(year, month, 1) + dt.timedelta(days=day-1)).isoformat()
-        if name == "DATEVALUE": return _date(first).isoformat()
+            normalized_year = year + (month - 1) // 12\n            normalized_month = (month - 1) % 12 + 1\n            return dt.date(normalized_year, normalized_month, 1) + dt.timedelta(days=day - 1)
+        if name == "DATEVALUE": return _date(first)
         if name in {"YEAR", "MONTH", "DAY"}:
             value = _date(first)
             return {"YEAR": value.year, "MONTH": value.month, "DAY": value.day}[name]
@@ -247,7 +247,7 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
             year = date.year + month // 12
             month = month % 12 + 1
             next_month = dt.date(year + (month == 12), month % 12 + 1 if month < 12 else 1, 1)
-            return (next_month - dt.timedelta(days=1)).isoformat()
+            return next_month - dt.timedelta(days=1)
         if name == "WEEKDAY":
             date = _date(first); kind = int(_number(args[1])) if len(args) > 1 else 1
             return date.weekday() + 1 if kind == 2 else (date.weekday() + 1) % 7 + 1
@@ -263,7 +263,7 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
                 eligible = [(index, value) for index, value in enumerate(haystack, 1)
                             if isinstance(value, (int, float)) and isinstance(needle, (int, float))
                             and (value <= needle if mode > 0 else value >= needle)]
-                if eligible: return eligible[-1][0]
+                if eligible: return eligible[-1 if mode > 0 else 0][0]
             raise ValueError("#N/A")
         if name == "INDEX":
             matrix = _range_matrix(args[0]); row = int(_number(args[1]))
