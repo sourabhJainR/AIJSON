@@ -116,3 +116,16 @@ AIJSON implementations SHOULD treat the interaction event model as the primary a
 SDKs MUST expose typed event construction and validation. Provider adapters MUST translate both directions between provider-native payloads and canonical events where the source/target concepts are representable. Lossy fields MUST be retained in namespaced extensions or reported. Provider adapters MUST NOT call provider APIs, dispatch tools or execute content; they are pure data transformations.
 
 The Python reference SDK exposes `AIEvent`, `Actor`, `ContentPart`, `Tool`, `validate_event` and `validate_events`. Provider-neutral JSON adapters are provided for OpenAI Chat Completions/Responses-shaped payloads, Anthropic Messages-shaped payloads and Google Gemini generateContent-shaped payloads. TypeScript and Rust reference SDKs implement event validation and AIJSON event-stream serialization. Shared test vectors are published under `conformance/vectors`.
+
+
+## 12 Spreadsheet layout profile (additive 1.0 profile)
+
+XLSX imports MAY attach a sparse `metadata.spreadsheet` object to the document. It is a workbook projection, not a repeated property on every row or cell. The profile records worksheet identity, header coordinates, and only non-default presentation properties. Empty `rows`, `columns`, `merged`, `freeze`, `gridlines`, and `zoom` properties MUST be omitted. Default visibility and dimensions MUST NOT be serialized.
+
+Row and column maps are keyed by original Excel coordinates. A row or column entry contains only non-default properties such as `hidden`, `height`/`width`, `outline`, and `collapsed`. Hidden state is presentation metadata: hidden cells remain in the data model and MUST remain available to AI/data consumers. Renderers in faithful mode MUST respect hidden state; data-oriented renderers MAY expose hidden cells without mutating source layout.
+
+Formula cells MAY be represented in record data as the inert object `{"$formula":"=A1+B1"}`. The formula expression MUST be preserved verbatim and MUST NOT be recalculated during import/export. The optional `formulas` map is keyed by cell address. The optional `dependencies` map records direct A1-style cell references for indexing, impact analysis and prompt construction. It is a derived index, not a replacement for the formula expression; consumers MUST retain the original formula and MUST treat dependency extraction as best-effort for advanced Excel syntax.
+
+The profile MAY preserve merged ranges, freeze panes, gridline visibility, zoom and worksheet visibility. Unsupported workbook features MUST NOT be silently represented as preserved. Implementations SHOULD expose an explicit loss report when exporting features they cannot retain.
+
+Token cost SHOULD be measured on the compact serialized layout actually sent to a model. The Python helper `estimate_layout_tokens` uses the requested model tokenizer when the optional `tokenizer` dependency is installed; otherwise it returns a clearly labelled byte-based estimate. Token counts are model/tokenizer-specific and MUST NOT be treated as universal.
