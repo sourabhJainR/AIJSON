@@ -12,7 +12,7 @@ from typing import Any
 from .formula_intelligence import analyze_formula
 from .workbook import Workbook
 from .workbook_changes import apply_workbook_patch, diff_workbooks, workbook_digest
-from .workbook_ops import get_cell, iter_range, set_formula, set_value
+from .workbook_ops import iter_range, set_formula, set_value
 
 
 def _sheet(workbook: Workbook, name: str):
