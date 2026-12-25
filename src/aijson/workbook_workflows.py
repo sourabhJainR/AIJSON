@@ -11,7 +11,7 @@ from typing import Any
 
 from .formula_intelligence import analyze_formula
 from .workbook import Cell, Workbook
-from .workbook_changes import apply_workbook_patch, diff_workbooks, workbook_digest
+from .workbook_changes import apply_workbook_patch, diff_workbooks, invert_workbook_patch, workbook_digest
 from .workbook_ops import get_cell, iter_range, set_formula, set_value
 
 
