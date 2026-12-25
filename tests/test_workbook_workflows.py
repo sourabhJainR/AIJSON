@@ -2,7 +2,7 @@ import pytest
 
 from aijson import Cell, Formula, Sheet, Workbook
 from aijson.workbook_workflows import (
-    approve_transform, explain_formula, preview_transform, profile_range, query_range,
+    approve_transform, explain_formula, infer_schema, preview_transform, profile_range, query_range, validate_range,
 )
 
 
@@ -88,3 +88,17 @@ def test_presentation_transform_is_previewed_and_applied_only_after_approval():
     assert annotated.comment["text"] == "Reviewed"
     assert updated.sheets[0].print_settings["page_setup"]["orientation"] == "landscape"
     assert next(cell for cell in book.sheets[0].cells if cell.address == "B2").style_id is None
+
+
+def test_schema_inference_and_quality_rules_are_offline_and_provenance_backed():
+    book = sample()
+    schema = infer_schema(book, sheet="Sales", reference="A1:B8")
+    assert schema["fields"][0]["inferred_type"] == "string"
+    assert schema["fields"][1]["inferred_type"] == "number"
+    quality = validate_range(book, sheet="Sales", reference="A1:B8", rules={
+        "Region": {"required": True, "type": "string"},
+        "Revenue": {"required": True, "type": "number", "min": 0, "max": 500},
+    })
+    assert quality["valid"] is False
+    assert any(issue["code"] == "MAX" and issue["cell"] == "B5"
+               for issue in quality["issues"])
