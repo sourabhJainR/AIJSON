@@ -527,9 +527,8 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
             if defined_name.get("local_sheet_id") == sheet_index:
                 try:
                     from openpyxl.workbook.defined_name import DefinedName
-                    book.defined_names.add(DefinedName(
-                        name=defined_name["name"], attr_text=defined_name["attr_text"],
-                        localSheetId=sheet_index))
+                    ws.defined_names.add(DefinedName(
+                        name=defined_name["name"], attr_text=defined_name["attr_text"]))
                 except (KeyError, TypeError, ValueError) as exc:
                     report.unsupported.append(ConversionIssue("DEFINED_NAME_NOT_RESTORED",
                         str(exc), path=sheet.name, source_feature="defined name"))
