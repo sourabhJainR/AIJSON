@@ -188,3 +188,31 @@ results = calculate_workbook(workbook)
 ```
 
 This remains a deliberately limited formula engine. Unsupported names, external references and unsupported functions return typed errors; formula import remains inert and no macros, network calls or external workbook links are executed.
+
+
+## Workbook presentation fidelity
+
+The canonical workbook model uses sparse cells and shared style IDs. XLSX import/export preserves the modeled presentation features below:
+
+- Shared fonts, fills, borders, alignments, number formats and protection styles.
+- Rich-text runs, conditional-formatting rules and differential styles.
+- Data validation, hyperlinks, comments and cell-level style assignments.
+- Sheet and workbook protection metadata, row/column dimensions, hidden state, views and freeze panes.
+- Page setup, margins, print options, print areas and print titles.
+- Auto-filter and sort metadata, full table definitions, totals-row and table-column metadata.
+- Workbook and worksheet defined names.
+- Charts as editable chart XML definitions and images as embedded media with drawing anchors.
+
+Unmodeled OOXML parts (for example pivot caches, slicers, macros, external links, ActiveX and unsupported shapes) are retained as inert source-package data. An unchanged imported workbook can be written byte-for-byte. When an edit requires rebuilding the package, each detected unsupported part is reported; `strict=True` rejects the export rather than silently dropping it. This is a loss-aware subset, not a claim of complete Excel fidelity.
+
+## Formula calculation and compatibility
+
+Formula source is preserved and import never evaluates formulas. The opt-in calculation engine supports local and quoted cross-sheet A1 references, absolute references, workbook and sheet-scoped defined names, table structured references (including data/header/all and current-row column references), bounded ranges, cycle detection, and lazy `IF`, `IFERROR` and `IFNA`.
+
+The function capability manifest is available from `formula_function_registry()` or `FUNCTION_REGISTRY`. The initial deterministic function groups include logical, math, text, date/time, lookup/reference and statistical operations (for example `SUM`, `AVERAGE`, `COUNTIF`, `DATE`, `INDEX`, `MATCH`, `VLOOKUP`, `XLOOKUP`, `MEDIAN`, and `STDEV.S`). Unsupported functions and external references return typed errors. Calculation limits for formula count, dependency depth and expanded range size can be configured. This is not an Excel calculation engine; volatile functions, unsupported compatibility details and advanced array/dynamic formula behavior are not executed.
+
+## Provider-assisted workbook workflows
+
+The core range query, profiling, formula explanation, transformation preview and patch/undo APIs work offline. An optional host-provided model can be passed to `propose_workbook_action`; its response is validated against a small allow-list. It can return read-only queries or proposed edits, but it cannot approve or apply them. Edits remain deterministic previews with base/target digests and an inverse patch until `approve_transform(..., approved=True)` is called.
+
+`GoogleSheetsConnector` provides an optional transport hook around the Google Sheets resource mapper. The host application supplies authenticated read/write transport and credentials explicitly. Cloud writes require `approved=True`; AIJSON does not acquire OAuth tokens or make network requests during local workbook import.
