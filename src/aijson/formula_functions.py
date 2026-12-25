@@ -353,6 +353,29 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
             if not eligible: raise ValueError("#N/A")
             return result_values[eligible[-1][0]]
 
+    if name in {"COUNTIFS", "SUMIFS", "AVERAGEIFS"}:
+        if name == "COUNTIFS":
+            if len(args) < 2 or len(args) % 2: raise ValueError("#VALUE!")
+            criteria_pairs = list(zip(args[::2], args[1::2]))
+            ranges = [flatten([item[0]]) for item in criteria_pairs]
+            if len({len(items) for items in ranges}) > 1: raise ValueError("#VALUE!")
+            return sum(all(_criterion(items[index], pair[1])
+                           for items, pair in zip(ranges, criteria_pairs))
+                       for index in range(len(ranges[0])))
+        if len(args) < 3 or len(args[1:]) % 2: raise ValueError("#VALUE!")
+        sum_values = flatten([args[0]])
+        criteria_pairs = list(zip(args[1::2], args[2::2]))
+        ranges = [flatten([item[0]]) for item in criteria_pairs]
+        if len({len(items) for items in ranges + [sum_values]}) > 1: raise ValueError("#VALUE!")
+        selected = [sum_values[index] for index in range(len(sum_values))
+                    if all(_criterion(items[index], pair[1])
+                           for items, pair in zip(ranges, criteria_pairs))]
+        numeric = [_number(value) for value in selected
+                   if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        if name == "SUMIFS": return sum(numeric)
+        if not numeric: raise ValueError("#DIV/0!")
+        return sum(numeric) / len(numeric)
+
     if name in {"COUNTIF", "SUMIF", "AVERAGEIF"}:
         criteria_values = flatten([args[0]])
         criterion = args[1]
