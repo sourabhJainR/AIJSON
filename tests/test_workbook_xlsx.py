@@ -79,3 +79,23 @@ def test_xlsx_package_size_limit_is_checked(tmp_path):
         assert "compressed-size" in str(exc)
     else:
         raise AssertionError("expected package size rejection")
+
+
+
+def test_export_makes_first_sheet_visible_when_all_source_sheets_are_hidden(tmp_path):
+    from aijson.workbook import Sheet, Workbook
+    from aijson.workbook_xlsx import to_xlsx
+
+    model = Workbook(sheets=[
+        Sheet(id="sheet-1", name="HiddenOne", visibility="hidden"),
+        Sheet(id="sheet-2", name="HiddenTwo", visibility="very_hidden"),
+    ])
+    target = tmp_path / "all-hidden.xlsx"
+    report = to_xlsx(model, target, preserve_opaque_package=False)
+
+    restored = load_workbook(target)
+    assert any(sheet.sheet_state == "visible" for sheet in restored.worksheets)
+    assert restored["HiddenOne"].sheet_state == "visible"
+    assert restored["HiddenTwo"].sheet_state == "veryHidden"
+    assert "first worksheet made visible (Excel workbook requirement)" in report.transformed
+    restored.close()
