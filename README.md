@@ -139,3 +139,21 @@ tables, html_report = read_html_tables("report.html")
 ```
 
 CSV/TSV preserve text and ordering, not cell types or workbook presentation. Formula-looking text remains inert and is never evaluated. HTML import extracts table text only; scripts, styles, links and embedded content are ignored. Every workbook conversion returns a loss report, and strict delimited export rejects a lossy conversion.
+
+
+## Legacy XLS support
+
+The optional BIFF8 adapter reads and writes scalar values in legacy `.xls` files:
+
+```bash
+pip install "aijson[xls]"
+```
+
+```python
+from aijson import read_workbook_xls, write_workbook_xls
+
+workbook, import_report = read_workbook_xls("legacy.xls")
+export_report = write_workbook_xls(workbook, "output.xls")
+```
+
+The adapter is intentionally not presented as full Excel fidelity. Formula source, rich styles, drawings, macros, validation and advanced workbook metadata are not fully mapped. Formulas are written as inert text rather than compiled into BIFF formula records. Conversion reports disclose these limits; strict export rejects lossy output.
