@@ -366,8 +366,9 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
         if cell.formula is None:
             return cell.value or {"type": "blank", "value": None}
         key = (sheet.name.casefold(), address.upper())
-        if key in results.setdefault(sheet.name, {}):
-            return results[sheet.name][address.upper()]
+        sheet_results = results.setdefault(sheet.name, {})
+        if address.upper() in sheet_results:
+            return sheet_results[address.upper()]
         if key in active:
             raise FormulaError("#CIRCULAR!")
         active.add(key)
@@ -394,6 +395,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
                     return [resolve(f"{_letters(col)}{row}") for row in range(r1, r2+1)
                             for col in range(c1, c2+1)]
                 target_sheet, target_address = decode(reference, sheet.name)
+                if not _CELL_ADDRESS.fullmatch(target_address):
+                    raise FormulaError(f"unknown name or invalid reference: {reference}")
                 value = calculate(target_sheet, target_address)
                 if value.get("type") == "error":
                     raise FormulaError(str(value.get("value")))
