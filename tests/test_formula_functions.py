@@ -166,3 +166,18 @@ def test_lazy_error_handlers_recover_nested_function_argument_errors():
     results = calculate_sheet(sheet)
     assert results["A1"]["value"] == 25
     assert results["A2"]["value"] is True
+
+
+def test_multi_criteria_aggregate_functions():
+    sheet = Sheet(id="s", name="Criteria")
+    for address, value in [("A1", "West"), ("A2", "West"), ("A3", "East"),
+                           ("B1", "Open"), ("B2", "Closed"), ("B3", "Open"),
+                           ("C1", 10), ("C2", 20), ("C3", 30)]:
+        set_value(sheet, address, value)
+    set_formula(sheet, "E1", '=COUNTIFS(A1:A3,"West",B1:B3,"Open")')
+    set_formula(sheet, "E2", '=SUMIFS(C1:C3,A1:A3,"West",B1:B3,"Closed")')
+    set_formula(sheet, "E3", '=AVERAGEIFS(C1:C3,A1:A3,"West")')
+    results = calculate_sheet(sheet)
+    assert results["E1"]["value"] == 1
+    assert results["E2"]["value"] == 20
+    assert results["E3"]["value"] == 15
