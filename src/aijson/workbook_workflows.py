@@ -152,6 +152,7 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
                                      "conditional_formats", "drawings", "protection", "print_settings"}:
                 raise ValueError(f"unsupported presentation property: {property_name}")
             setattr(selected, property_name, deepcopy(operation["value"]))
+    candidate = Workbook.from_dict(candidate.to_dict())
     patch = diff_workbooks(workbook, candidate)
     changes = []
     for operation in patch["operations"]:
