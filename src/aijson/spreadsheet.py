@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any
 
-_CELL_REF = re.compile(r"(?<![A-Z0-9_])\$?([A-Z]{1,3})\$?([1-9][0-9]*)(?![A-Z0-9_])", re.I)
+_CELL_REF = re.compile(r"(?<![A-Z0-9_])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?![A-Z0-9_])", re.I)
 
 
 def formula_dependencies(formulas: dict[str, str]) -> dict[str, list[str]]:
@@ -18,7 +18,13 @@ def formula_dependencies(formulas: dict[str, str]) -> dict[str, list[str]]:
     for address, expression in formulas.items():
         # Excel escapes a quote inside a string as a doubled quote.
         stripped = re.sub(r'"(?:[^"]|"")*"', '""', expression)
-        refs = list(dict.fromkeys(col + row for col, row in _CELL_REF.findall(stripped)))
+        refs = []
+        for match in _CELL_REF.finditer(stripped):
+            quoted_sheet, plain_sheet, cell = match.groups()
+            sheet = quoted_sheet or plain_sheet
+            reference = ((sheet.replace("''", "'") + "!") if sheet else "") + cell.replace("$", "").upper()
+            if reference not in refs:
+                refs.append(reference)
         result[address] = refs
     return result
 
@@ -56,7 +62,7 @@ def capture_layout(ws: Any, *, header_row: int, headers: list[str]) -> dict[str,
         item = {}
         if dim.hidden:
             item["hidden"] = True
-        if dim.width is not None:
+        if dim.width is not None and dim.width != 13.0:
             item["width"] = dim.width
         if dim.outlineLevel:
             item["outline"] = dim.outlineLevel
