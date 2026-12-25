@@ -216,3 +216,6 @@ The function capability manifest is available from `formula_function_registry()`
 The core range query, profiling, formula explanation, transformation preview and patch/undo APIs work offline. An optional host-provided model can be passed to `propose_workbook_action`; its response is validated against a small allow-list. It can return read-only queries or proposed edits, but it cannot approve or apply them. Edits remain deterministic previews with base/target digests and an inverse patch until `approve_transform(..., approved=True)` is called.
 
 `GoogleSheetsConnector` provides an optional transport hook around the Google Sheets resource mapper. The host application supplies authenticated read/write transport and credentials explicitly. Cloud writes require `approved=True`; AIJSON does not acquire OAuth tokens or make network requests during local workbook import.
+
+
+Offline data-quality APIs also include `infer_schema(workbook, sheet=..., reference=...)` and `validate_range(..., rules=...)`. Validation rules are declarative (required/type/min/max/max_length/allowed_values) and findings include exact cell provenance. Adapter scope is available through `adapter_capabilities()`; `conversion_loss_matrix(source, target)` compares declared format support before conversion.
