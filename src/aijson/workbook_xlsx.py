@@ -5,9 +5,12 @@ opens external links, or executes macros. Unsupported package parts are reported
 """
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import json
 import zipfile
+import xml.etree.ElementTree as ET
 from copy import copy
 from pathlib import Path
 from typing import Any
@@ -91,6 +94,26 @@ def _python_value(value: dict[str, Any] | None) -> Any:
     raise ValueError(f"unsupported AIJSON cell value type: {kind!r}")
 
 
+def _xml_text(node: Any) -> str:
+    return ET.tostring(node.to_tree(), encoding="unicode")
+
+
+def _serialisable_values(obj: Any) -> dict[str, Any]:
+    values = {}
+    for key in getattr(obj, "__elements__", ()) + getattr(obj, "__attrs__", ()):
+        value = getattr(obj, key, None)
+        if value is None or isinstance(value, (str, int, float, bool)):
+            values[key] = value
+        elif isinstance(value, (list, tuple)):
+            values[key] = list(value)
+    return values
+
+
+def _anchor_text(drawing: Any) -> str | None:
+    anchor = getattr(drawing, "anchor", None)
+    return _xml_text(anchor) if hasattr(anchor, "to_tree") else None
+
+
 def _validation_dict(validation: Any) -> dict[str, Any]:
     keys = ("type", "operator", "formula1", "formula2", "allow_blank",
             "showDropDown", "showInputMessage", "showErrorMessage",
@@ -109,7 +132,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
     else:
         load_kwargs = {}
     book = openpyxl.load_workbook(source, data_only=False, read_only=False,
-                                  keep_links=False, **load_kwargs)
+                                  keep_links=False, rich_text=True, **load_kwargs)
     report = ConversionReport("xlsx", "aijson-workbook")
     try:
         styles = {str(index): list(style) for index, style in enumerate(book._cell_styles)}
@@ -125,7 +148,18 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                     if item.value is None and not item.has_style and not item.hyperlink and not item.comment:
                         continue
                     formula = None
-                    value = _typed(item.value)
+                    rich_text = []
+                    raw_value = item.value
+                    if raw_value is not None and raw_value.__class__.__name__ == "CellRichText":
+                        for run in raw_value:
+                            if isinstance(run, str):
+                                rich_text.append({"text": run})
+                            else:
+                                font = getattr(run, "font", None)
+                                rich_text.append({"text": str(run.text),
+                                                  "font_xml": _xml_text(font) if font else None})
+                        raw_value = str(raw_value)
+                    value = _typed(raw_value)
                     if item.data_type == "e":
                         value = {"type": "error", "value": str(item.value)}
                     if isinstance(item.value, str) and item.value.startswith("="):
@@ -140,6 +174,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                         if item.hyperlink else None,
                         comment={"text": item.comment.text, "author": item.comment.author}
                         if item.comment else None,
+                        rich_text=rich_text,
                     ))
             sheet = Sheet(
                 id=f"sheet-{index + 1}",
@@ -167,10 +202,36 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                 },
                 tables=[{"name": table.name, "display_name": table.displayName,
                          "ref": table.ref, "style": table.tableStyleInfo.name
-                         if table.tableStyleInfo else None}
+                         if table.tableStyleInfo else None,
+                         "style_info": _serialisable_values(table.tableStyleInfo)
+                         if table.tableStyleInfo else {}}
                         for table in ws.tables.values()],
                 validations=[_validation_dict(item) for item in ws.data_validations.dataValidation],
-                extensions={"org.openpyxl": {"sheet_state": ws.sheet_state}},
+                conditional_formats=[
+                    {"sqref": str(cf.sqref), "rule_xml": _xml_text(rule)}
+                    for cf, rules in ws.conditional_formatting._cf_rules.items()
+                    for rule in rules
+                ],
+                protection=_serialisable_values(ws.protection),
+                print_settings={
+                    "page_setup": _serialisable_values(ws.page_setup),
+                    "page_margins": _serialisable_values(ws.page_margins),
+                    "print_options": _serialisable_values(ws.print_options),
+                    "sheet_format": _serialisable_values(ws.sheet_format),
+                    "sheet_properties": _xml_text(ws.sheet_properties),
+                },
+                drawings=[
+                    {"kind": "chart", "chart_xml": ET.tostring(chart._write().to_tree(), encoding="unicode"),
+                     "anchor_xml": _anchor_text(chart)}
+                    for chart in ws._charts
+                ] + [
+                    {"kind": "image", "data_b64": base64.b64encode(image._data()).decode("ascii"),
+                     "format": image.format, "width": image.width, "height": image.height,
+                     "anchor_xml": _anchor_text(image)}
+                    for image in ws._images
+                ],
+                extensions={"org.openpyxl": {"sheet_state": ws.sheet_state,
+                    "auto_filter_xml": _xml_text(ws.auto_filter) if ws.auto_filter.ref else None}},
             )
             sheets.append(sheet)
         workbook = Workbook(
@@ -182,6 +243,10 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                          "full_calc_on_load": getattr(book.calculation, "fullCalcOnLoad", None),
                          "force_full_calc": getattr(book.calculation, "forceFullCalc", None)},
             styles=styles,
+            style_components={"differential_styles": [
+                ET.tostring(item.to_tree(), encoding="unicode")
+                for item in book._differential_styles.styles
+            ]},
             defined_names=[{"name": item.name, "attr_text": item.attr_text,
                              "local_sheet_id": item.localSheetId}
                             for item in book.defined_names.values()],
@@ -201,7 +266,9 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
             report.preserved.append("original OOXML package (opaque, inert)")
         report.preserved.extend(["worksheets", "cell values", "formula expressions",
                                  "merged ranges", "visibility", "row/column dimensions",
-                                 "freeze panes", "data validations", "defined names", "styles"])
+                                 "freeze panes", "data validations", "defined names", "shared styles",
+                                 "conditional formatting", "rich text", "sheet protection",
+                                 "print/page settings", "charts and images as editable drawing definitions"])
         report.warnings.append(ConversionIssue(
             "FORMULA_CACHE_UNAVAILABLE",
             "openpyxl exposes formula source but not cached formula results; cached values are not reconstructed.",
@@ -264,7 +331,21 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
                           "very_hidden": "veryHidden"}[sheet.visibility]
         for cell in sheet.cells:
             target_cell = ws[cell.address]
-            if cell.formula is not None:
+            if cell.rich_text and cell.value and cell.value.get("type") == "string":
+                try:
+                    from openpyxl.cell.rich_text import CellRichText, TextBlock
+                    from openpyxl.cell.text import InlineFont
+                    runs = []
+                    for run in cell.rich_text:
+                        font_xml = run.get("font_xml")
+                        font = InlineFont.from_tree(ET.fromstring(font_xml)) if font_xml else InlineFont()
+                        runs.append(TextBlock(font, run.get("text", "")))
+                    target_cell.value = CellRichText(*runs)
+                except (ImportError, TypeError, ValueError, ET.ParseError) as exc:
+                    report.unsupported.append(ConversionIssue("RICH_TEXT_NOT_RESTORED",
+                        str(exc), path=f"{sheet.name}!{cell.address}", source_feature="rich text"))
+                    target_cell.value = _python_value(cell.value)
+            elif cell.formula is not None:
                 target_cell.value = cell.formula.expression
             else:
                 target_cell.value = _python_value(cell.value)
