@@ -1,5 +1,5 @@
-from aijson.workbook import Sheet
-from aijson.workbook_calc import calculate_sheet
+from aijson.workbook import Cell, Formula, Sheet, Workbook
+from aijson.workbook_calc import calculate_sheet, calculate_workbook
 from aijson.workbook_ops import (
     append_rows, filter_rows, get_cell, iter_range, set_formula, set_value,
     sort_rows, workbook_from_records, workbook_to_records,
@@ -64,16 +64,13 @@ def test_formula_if_is_lazy_and_does_not_evaluate_unselected_branch():
 
 
 def test_workbook_calculation_supports_quoted_cross_sheet_references_and_ranges():
-    from aijson import calculate_workbook
-    from aijson.workbook import Workbook
-
     book = Workbook(sheets=[
         Sheet(id="assumptions", name="Assumptions", cells=[
-            __import__("aijson").Cell("A1", value={"type": "number", "value": 20}),
+            Cell("A1", value={"type": "number", "value": 20}),
             __import__("aijson").Cell("A2", value={"type": "number", "value": 22}),
         ]),
         Sheet(id="forecast", name="Forecast", cells=[
-            __import__("aijson").Cell("B1", formula=__import__("aijson").Formula("='Assumptions'!A1*2")),
+            __import__("aijson").Cell("B1", formula=Formula("='Assumptions'!A1*2")),
             __import__("aijson").Cell("B2", formula=__import__("aijson").Formula("=SUM('Assumptions'!A1:A2)")),
             __import__("aijson").Cell("B3", formula=__import__("aijson").Formula("=IF(B1>30,'Assumptions'!A2,0)")),
         ]),
