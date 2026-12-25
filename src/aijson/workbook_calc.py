@@ -61,53 +61,68 @@ class _Parser:
             raise FormulaError(f"unexpected token {self.peek()[1]!r}")
         return value
 
-    def expression(self, minimum: int) -> Any:
-        left = self.primary()
+    def expression(self, minimum: int, *, evaluate: bool = True) -> Any:
+        left = self.primary(evaluate=evaluate)
         while self.peek()[0] == "op" and self.peek()[1] in _PRECEDENCE:
             operator = self.peek()[1]
             precedence = _PRECEDENCE[operator]
             if precedence < minimum:
                 break
             self.take()
-            right = self.expression(precedence + (0 if operator == "^" else 1))
-            left = self.apply(operator, left, right)
+            right = self.expression(precedence + (0 if operator == "^" else 1),
+                                    evaluate=evaluate)
+            left = self.apply(operator, left, right) if evaluate else None
         return left
 
-    def primary(self) -> Any:
+    def primary(self, *, evaluate: bool = True) -> Any:
         kind, value = self.take()
         if kind == "number":
-            return float(value) if any(char in value for char in ".eE") else int(value)
+            return (float(value) if any(char in value for char in ".eE") else int(value)) if evaluate else None
         if kind == "string":
-            return value
+            return value if evaluate else None
         if kind == "ref":
             if self.peek() == ("op", ":"):
                 self.take()
                 next_kind, last = self.take()
                 if next_kind != "ref":
                     raise FormulaError("range endpoint must be a cell reference")
-                return self.resolve(value + ":" + last)
-            return self.resolve(value)
+                return self.resolve(value + ":" + last) if evaluate else None
+            return self.resolve(value) if evaluate else None
         if kind == "name":
             if value in {"TRUE", "FALSE"}:
-                return value == "TRUE"
+                return value == "TRUE" if evaluate else None
             if self.peek() != ("op", "("):
                 raise FormulaError(f"unknown name: {value}")
             self.take()
+            if value == "IF":
+                condition = self.expression(0, evaluate=evaluate)
+                if self.take() != ("op", ","):
+                    raise FormulaError("IF expects a condition and a true value")
+                condition_value = bool(condition) if evaluate else False
+                when_true = self.expression(0, evaluate=evaluate and condition_value)
+                if self.peek() == ("op", ","):
+                    self.take()
+                    when_false = self.expression(0, evaluate=evaluate and not condition_value)
+                else:
+                    when_false = False
+                if self.take() != ("op", ")"):
+                    raise FormulaError("missing closing parenthesis")
+                return (when_true if condition_value else when_false) if evaluate else None
             args = []
             if self.peek() != ("op", ")"):
                 while True:
-                    args.append(self.expression(0))
+                    args.append(self.expression(0, evaluate=evaluate))
                     if self.peek() != ("op", ","):
                         break
                     self.take()
             if self.take() != ("op", ")"):
                 raise FormulaError("missing closing parenthesis")
-            return self.call(value, args)
+            return self.call(value, args) if evaluate else None
         if kind == "op" and value in {"+", "-"}:
-            operand = self.expression(6)
-            return operand if value == "+" else -_number(operand)
+            operand = self.expression(6, evaluate=evaluate)
+            return (operand if value == "+" else -_number(operand)) if evaluate else None
         if kind == "op" and value == "(":
-            result = self.expression(0)
+            result = self.expression(0, evaluate=evaluate)
             if self.take() != ("op", ")"):
                 raise FormulaError("missing closing parenthesis")
             return result
