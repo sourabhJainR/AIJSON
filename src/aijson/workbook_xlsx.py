@@ -191,13 +191,13 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                         str(key): {"height": dim.height, "hidden": dim.hidden,
                                    "outline_level": dim.outlineLevel, "style_id": dim.style_id}
                         for key, dim in ws.row_dimensions.items()
-                        if dim.height is not None or dim.hidden or dim.outlineLevel
+                        if dim.height is not None or dim.hidden or dim.outlineLevel or dim.has_style
                     },
                     "column_dimensions": {
                         str(key): {"width": dim.width, "hidden": dim.hidden,
                                    "outline_level": dim.outlineLevel, "style_id": dim.style}
                         for key, dim in ws.column_dimensions.items()
-                        if dim.width is not None or dim.hidden or dim.outlineLevel
+                        if dim.width is not None or dim.hidden or dim.outlineLevel or dim.has_style
                     },
                 },
                 tables=[{"name": table.name, "display_name": table.displayName,
