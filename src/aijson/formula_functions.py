@@ -312,12 +312,14 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
                 fallback = None
             match_mode = int(_number(args[4])) if len(args) > 4 else 0
             search_mode = int(_number(args[5])) if len(args) > 5 else 1
+            if match_mode not in {-1, 0, 1, 2} or search_mode not in {-1, 1}:
+                raise ValueError("#VALUE!")
             indices = range(len(lookup_values)-1, -1, -1) if search_mode == -1 else range(len(lookup_values))
             for index in indices:
                 value = lookup_values[index]
                 exact = value == needle
                 if match_mode == 2 and isinstance(value, str) and isinstance(needle, str):
-                    exact = re.fullmatch("^" + re.escape(needle).replace(r"\\*", ".*").replace(r"\\?", ".") + "$", value) is not None
+                    exact = re.fullmatch("^" + re.escape(needle).replace(r"\*", ".*").replace(r"\?", ".") + "$", value) is not None
                 if exact and index < len(result_values): return result_values[index]
             if match_mode in {-1, 1}:
                 eligible = [(index, value) for index, value in enumerate(lookup_values)
@@ -352,8 +354,10 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
         sorted_values = sorted(_number(value) for value in values
                                if isinstance(value, (int, float)) and not isinstance(value, bool))
         if not sorted_values: raise ValueError("#NUM!")
-        if name == "LARGE": return sorted_values[-int(_number(args[1]))]
-        if name == "SMALL": return sorted_values[int(_number(args[1]))-1]
+        if name in {"LARGE", "SMALL"}:
+            rank = int(_number(args[1]))
+            if rank < 1 or rank > len(sorted_values): raise ValueError("#NUM!")
+            return sorted_values[-rank] if name == "LARGE" else sorted_values[rank-1]
         if name == "RANK.EQ":
             rank = sum(value > _number(args[0]) for value in sorted_values) + 1
             return rank
