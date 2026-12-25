@@ -39,7 +39,7 @@ def to_google_sheets(workbook):
     for i,sheet in enumerate(workbook.sheets):
         props={"sheetId":int(sheet.id) if sheet.id.isdigit() else i+1,"title":sheet.name,"index":i,
                "hidden":sheet.visibility!="visible"}
-        dims=sheet.dimensions; props["gridProperties"]={k:dims[k] for k in ("row_count","column_count","frozen_row_count","frozen_column_count","hide_gridlines") if k in dims}
+        dims=sheet.dimensions; props["gridProperties"]={out_key:dims[in_key] for in_key,out_key in (("row_count","rowCount"),("column_count","columnCount"),("frozen_row_count","frozenRowCount"),("frozen_column_count","frozenColumnCount"),("hide_gridlines","hideGridlines")) if in_key in dims}
         rows={}
         for cell in sheet.cells:
             m=re.fullmatch(r"([A-Z]+)([1-9][0-9]*)",cell.address); col=0
