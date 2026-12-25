@@ -1,0 +1,7 @@
+{
+  "vectors": [
+    {"name":"valid_empty_patch","valid":true,"patch":{"$aijson":"1.0","kind":"workbook_patch","base_digest":"0000000000000000000000000000000000000000000000000000000000000000","target_digest":"1111111111111111111111111111111111111111111111111111111111111111","operations":[]}},
+    {"name":"invalid_digest","valid":false,"patch":{"$aijson":"1.0","kind":"workbook_patch","base_digest":"not-a-digest","target_digest":"1111111111111111111111111111111111111111111111111111111111111111","operations":[]}},
+    {"name":"invalid_operation","valid":false,"patch":{"$aijson":"1.0","kind":"workbook_patch","base_digest":"0000000000000000000000000000000000000000000000000000000000000000","target_digest":"1111111111111111111111111111111111111111111111111111111111111111","operations":[{"op":"execute_code"}]}}
+  ]
+}

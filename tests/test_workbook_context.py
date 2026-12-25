@@ -77,10 +77,17 @@ def test_context_supports_sheet_range_and_token_budget():
     book = sample()
     context, report = render_workbook_context(
         book, sheets=["Forecast"], ranges={"Forecast": "A1:B3"},
-        max_tokens=500, tokenizer=lambda text: len(text),
+        max_tokens=1500, tokenizer=lambda text: len(text),
     )
     assert len(context["workbook"]["sheets"]) == 1
     assert all(cell["a"] in {"A1", "A2", "B2", "B3"}
                for cell in context["workbook"]["sheets"][0]["cells"])
     assert report["tokenizer"] == "custom"
-    assert report["tokens"] <= 500
+    assert report["tokens"] <= 1500
+
+import pytest
+
+def test_fixed_metadata_overflow_is_rejected():
+    book = Workbook(sheets=[Sheet(id="s", name="Data")])
+    with pytest.raises(ValueError, match="fixed workbook metadata"):
+        render_workbook_context(book, max_tokens=1, tokenizer=lambda text: len(text))

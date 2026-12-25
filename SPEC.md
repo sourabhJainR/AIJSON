@@ -138,3 +138,16 @@ The workbook context profile is a read-only projection of a canonical workbook f
 The default visibility policy MUST retain hidden row and column data for analytical use and describe hidden coordinates once in sheet layout metadata. A visual-only projection MAY omit hidden cells, but MUST identify that policy in its result. The projection SHOULD support sheet and range selection, deterministic cell ordering and an explicit token budget. Token counts MUST be measured on the exact serialized projection with a named tokenizer where available; estimates MUST be labelled and MUST NOT be presented as exact.
 
 Formula dependency indexes MUST retain original formula expressions. Direct dependencies SHOULD be fully qualified by worksheet. Range expansion MUST be bounded; large ranges SHOULD remain compact range references. Implementations SHOULD report cycles and unresolved or unexpanded ranges. Dependency extraction is advisory and MUST NOT evaluate formulas.
+
+
+## 14 Workbook patch protocol
+
+A `workbook_patch` contains SHA-256 base and target digests plus deterministic operations for sheet, cell, sheet-property and workbook-metadata changes. Consumers MUST verify the base digest and each operation precondition before applying. Application MUST be atomic from the caller's perspective and MUST NOT mutate the source workbook. Consumers SHOULD verify the target digest. Patches are inert data and MUST NOT execute formulas or external references.
+
+## 15 Formula intelligence
+
+Formula source remains canonical and inert. Implementations MAY expose lexical tokens, function inventories, volatile-function warnings, named-range recognition and supported A1 target resolution, external/structured-reference flags, copy/fill translation, transitive dependency impact and dependency-ordered incremental recalculation plans. Translation MUST preserve absolute row/column markers and MUST NOT alter string literals. Lexical analysis is advisory, not a complete Excel grammar or calculation engine.
+
+## 16 Interchange and benchmark protocol
+
+ODS and Google Sheets adapters MUST return conversion reports and disclose unsupported features. Google Sheets resource mapping MUST NOT imply authentication or remote writes. Benchmarks MUST identify fixture dimensions, tokenizer, bytes, measured tokens, latency and fidelity. Token counts from different tokenizers MUST NOT be compared as equivalent. Serialization efficiency and model-task accuracy MUST be reported separately.

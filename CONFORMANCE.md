@@ -59,3 +59,14 @@ Adapters consume and return provider-native JSON payloads without requiring vend
 - Rust: `sdks/rust`
 
 AIJSON is an alpha reference implementation, not a claim of formal standards-body ratification.
+
+
+## Workbook intelligence and interchange
+
+- Run `pytest tests/test_workbook_context.py tests/test_workbook_changes.py tests/test_formula_intelligence.py tests/test_workbook_interop.py tests/test_workbook_benchmark.py`.
+- Run `python -m benchmarks.workbook_benchmark --rows 1000 --columns 12` to measure bytes, tokenizer-specific tokens and parse time.
+- Optional ODS adapter: install `aijson[ods]`.
+- Google Sheets functions map API resource JSON only; API auth, scopes, permissions and network writes are deliberately external.
+- Patch tests cover deterministic diff, apply, inverse/undo and stale-base rejection.
+- Formula tests cover absolute-reference translation, string literals, volatile-function flags, external-reference detection and dependency impact.
+- Semantic model-task fixtures are in `benchmarks/workbook_tasks.json`; model quality scores must be reported separately from serialization measurements.
