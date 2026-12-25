@@ -179,7 +179,7 @@ updated = approve_transform(workbook, preview, approved=True)
 Queries return sheet/cell provenance and a source workbook digest. Profiling reports type counts, blanks, distinct values, numeric summaries and IQR outliers. Transformation previews contain a deterministic semantic patch and require explicit approval; stale previews are rejected. Formula explanations are lexical only and never calculate or execute formulas. An LLM can be used by a host application to propose query or edit plans, but those plans must pass the same validation and approval path.
 
 
-The restricted calculator now supports lazy `IF` branch evaluation and workbook-level local/cross-sheet A1 references, including quoted worksheet names and bounded ranges:
+The restricted calculator now supports lazy `IF` branch evaluation and workbook-level local/cross-sheet A1 references, including quoted worksheet names, bounded ranges, and lazy `IF` / `IFERROR` evaluation:
 
 ```python
 from aijson import calculate_workbook
