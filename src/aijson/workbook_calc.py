@@ -49,6 +49,8 @@ class _Parser:
             position = match.end()
         self.tokens.append(("eof", ""))
         self.index = 0
+        self.parse_depth = 0
+        self.max_parse_depth = 256
 
     def peek(self) -> tuple[str, str]:
         return self.tokens[self.index]
@@ -65,6 +67,16 @@ class _Parser:
         return value
 
     def expression(self, minimum: int, *, evaluate: bool = True) -> Any:
+        self.parse_depth += 1
+        if self.parse_depth > self.max_parse_depth:
+            self.parse_depth -= 1
+            raise FormulaError("#NUM! parser nesting limit exceeded")
+        try:
+            return self._expression_inner(minimum, evaluate=evaluate)
+        finally:
+            self.parse_depth -= 1
+
+    def _expression_inner(self, minimum: int, *, evaluate: bool = True) -> Any:
         left = self.primary(evaluate=evaluate)
         while self.peek()[0] == "op" and self.peek()[1] in _PRECEDENCE:
             operator = self.peek()[1]
@@ -462,6 +474,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
                 name_key = (sheet.name.casefold(), str(selected.get("name", "")).casefold())
                 if name_key in active_names:
                     raise FormulaError("#CIRCULAR! defined name")
+                if len(active) + len(active_names) >= max_depth:
+                    raise FormulaError("#NUM! calculation depth limit exceeded")
                 active_names.add(name_key)
                 try:
                     target = str(selected.get("attr_text", "")).strip()
