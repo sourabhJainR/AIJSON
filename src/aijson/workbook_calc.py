@@ -26,8 +26,10 @@ class FormulaError(ValueError):
 
 class _Parser:
     def __init__(self, expression: str, resolve):
+        if not isinstance(expression, str) or len(expression) > 32768:
+            raise FormulaError("formula must be a string of at most 32768 characters")
         self.resolve = resolve
-        self.tokens: list[tuple[str, str]] = []
+        self.tokens: list[tuple[str, str]] =
         position = 0
         while position < len(expression):
             match = _TOKEN.match(expression, position)
@@ -185,7 +187,10 @@ class _Parser:
     @staticmethod
     def call(name: str, args: list[Any]) -> Any:
         from .formula_functions import evaluate_function
-        return evaluate_function(name, args)
+        try:
+            return evaluate_function(name, args)
+        except ValueError as exc:
+            raise FormulaError(str(exc)) from exc
 
 
 def _number(value: Any) -> float | int:
@@ -201,7 +206,9 @@ def _number(value: Any) -> float | int:
         raise FormulaError(f"value is not numeric: {value!r}") from exc
 
 
-def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str, dict[str, Any]]:
+def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True,
+                    max_range_cells: int = 100_000, max_depth: int = 256,
+                    max_formulas: int = 100_000) -> dict[str, dict[str, Any]]:
     """Calculate formulas in one sheet; unsupported functions return typed errors.
 
     Formula evaluation is explicitly opt-in. The supported function list is intentionally
@@ -219,8 +226,8 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
                 raise FormulaError(f"invalid range: {reference}")
             r1, r2 = int(a.group(2)), int(b.group(2))
             c1, c2 = _col(a.group(1)), _col(b.group(1))
-            if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
-                raise FormulaError("range is reversed or exceeds 100,000 cells")
+            if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > max_range_cells:
+                raise FormulaError("range is reversed or exceeds the configured cell limit")
             return RangeValue(tuple(tuple(resolve(f"{_letters(col)}{row}")
                     for col in range(c1, c2+1)) for row in range(r1, r2+1)))
         if not _CELL_ADDRESS.fullmatch(reference):
@@ -240,6 +247,8 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
             return results[address]
         if address in active:
             raise FormulaError("#CIRCULAR!")
+        if len(active) >= max_depth:
+            raise FormulaError("#NUM! calculation depth limit exceeded")
         cell = cells[address]
         if cell.formula is None:
             return cell.value or {"type": "blank", "value": None}
@@ -261,9 +270,11 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
             cell.formula.cached_value = result
         return result
 
-    for cell in sorted(sheet.cells, key=lambda item: _address_sort_key(item.address)):
-        if cell.formula is not None:
-            calculate(cell.address)
+    formulas = [cell for cell in sheet.cells if cell.formula is not None]
+    if len(formulas) > max_formulas:
+        raise ValueError("worksheet formula count exceeds configured limit")
+    for cell in sorted(formulas, key=lambda item: _address_sort_key(item.address)):
+        calculate(cell.address)
     return results
 
 
@@ -282,7 +293,9 @@ def _letters(number: int) -> str:
     return result
 
 
-def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, dict[str, dict[str, Any]]]:
+def calculate_workbook(workbook, *, overwrite_cached: bool = True,
+                       max_range_cells: int = 100_000, max_depth: int = 256,
+                       max_formulas: int = 100_000) -> dict[str, dict[str, dict[str, Any]]]:
     """Calculate supported formulas across worksheets, including quoted sheet references.
 
     Formula source remains unchanged. Only the restricted parser and local workbook
@@ -293,6 +306,11 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
     aliases: dict[str, tuple[str, str]] = {}
     results: dict[str, dict[str, dict[str, Any]]] = {}
     active: set[tuple[str, str]] = set()
+    active_names: set[tuple[str, str]] = set()
+    formula_count = sum(cell.formula is not None for sheet in workbook.sheets for cell in sheet.cells)
+    if formula_count > max_formulas:
+        raise ValueError("workbook formula count exceeds configured limit")
+    defined_names = workbook.defined_names
 
     def rewrite(expression: str) -> str:
         pattern = re.compile(
@@ -353,6 +371,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
             return sheet_results[address.upper()]
         if key in active:
             raise FormulaError("#CIRCULAR!")
+        if len(active) >= max_depth:
+            raise FormulaError("#NUM! calculation depth limit exceeded")
         active.add(key)
         try:
             expression = cell.formula.expression[1:] if cell.formula.expression.startswith("=") else cell.formula.expression
@@ -372,8 +392,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
                         raise FormulaError(f"invalid range: {reference}")
                     r1, r2 = int(a.group(2)), int(b.group(2))
                     c1, c2 = _col(a.group(1)), _col(b.group(1))
-                    if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
-                        raise FormulaError("range is reversed or exceeds 100,000 cells")
+                    if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > max_range_cells:
+                        raise FormulaError("range is reversed or exceeds the configured cell limit")
                     rows = []
                     for row in range(r1, r2 + 1):
                         values = []
@@ -385,16 +405,35 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
                         rows.append(tuple(values))
                     return RangeValue(tuple(rows))
                 target_sheet, target_address = decode(reference, sheet.name)
-                if not _CELL_ADDRESS.fullmatch(target_address):
+                if _CELL_ADDRESS.fullmatch(target_address):
+                    value = calculate(target_sheet, target_address)
+                    if value.get("type") == "error":
+                        raise FormulaError(str(value.get("value")))
+                    return value.get("value")
+                local_index = sheet_index[sheet.name.casefold()]
+                candidates = [item for item in defined_names
+                              if str(item.get("name", "")).casefold() == reference.casefold()
+                              and item.get("local_sheet_id") in (None, local_index)]
+                if not candidates:
                     raise FormulaError(f"unknown name or invalid reference: {reference}")
-                value = calculate(target_sheet, target_address)
-                if value.get("type") == "error":
-                    raise FormulaError(str(value.get("value")))
-                return value.get("value")
+                selected = next((item for item in candidates
+                                 if item.get("local_sheet_id") == local_index), candidates[0])
+                name_key = (sheet.name.casefold(), str(selected.get("name", "")).casefold())
+                if name_key in active_names:
+                    raise FormulaError("#CIRCULAR! defined name")
+                active_names.add(name_key)
+                try:
+                    target = str(selected.get("attr_text", "")).strip()
+                    if not target:
+                        raise FormulaError("#NAME?")
+                    target = target[1:] if target.startswith("=") else target
+                    target = rewrite(target)
+                    return _Parser(target, resolve).parse()
+                finally:
+                    active_names.discard(name_key)
 
             value = _Parser(expression, resolve).parse()
-            result = {"type": "boolean" if isinstance(value, bool) else
-                      "number" if isinstance(value, (int, float)) else "string", "value": value}
+            result = _formula_typed(value)
         except (FormulaError, ArithmeticError, ValueError, TypeError) as exc:
             result = {"type": "error", "value": str(exc) if str(exc).startswith("#") else "#VALUE!"}
         finally:
@@ -409,3 +448,20 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
             if cell.formula is not None:
                 calculate(sheet.name, cell.address)
     return results
+
+
+def _formula_typed(value: Any) -> dict[str, Any]:
+    import datetime as dt
+    if isinstance(value, bool):
+        kind = "boolean"
+    elif isinstance(value, (int, float)):
+        kind = "number"
+    elif isinstance(value, dt.datetime):
+        kind, value = "datetime", value.isoformat()
+    elif isinstance(value, dt.date):
+        kind, value = "date", value.isoformat()
+    elif isinstance(value, dt.time):
+        kind, value = "time", value.isoformat()
+    else:
+        kind = "string"
+    return {"type": kind, "value": value}
