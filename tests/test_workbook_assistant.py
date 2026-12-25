@@ -91,3 +91,12 @@ def test_provider_can_request_schema_inference_and_quality_checks():
     provider = StubProvider({"operation": "infer_schema", "sheet": "Data", "range": "A1:B2"})
     result = propose_workbook_action(sample_workbook(), "Infer columns", provider)
     assert result["result"]["fields"][1]["inferred_type"] == "number"
+
+
+def test_google_sheets_connector_rejects_empty_credentials_and_invalid_transport():
+    with pytest.raises(TypeError, match="read_resource"):
+        GoogleSheetsConnector(object())
+    connector = GoogleSheetsConnector(StubSheetsTransport())
+    for credentials in (None, "", {}, [], 0):
+        with pytest.raises(PermissionError, match="credentials"):
+            connector.read_workbook("sheet-123", credentials=credentials)
