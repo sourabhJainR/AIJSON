@@ -157,3 +157,12 @@ def test_formula_xlookup_wildcard_and_approximate_match():
     results = calculate_sheet(sheet)
     assert results["D1"]["value"] == 1
     assert results["D2"]["value"] == "none"
+
+
+def test_lazy_error_handlers_recover_nested_function_argument_errors():
+    sheet = Sheet(id="s", name="NestedErrors")
+    set_formula(sheet, "A1", "=IFERROR(SUM(1/0,2),25)")
+    set_formula(sheet, "A2", "=ISERROR(SUM(1/0,2))")
+    results = calculate_sheet(sheet)
+    assert results["A1"]["value"] == 25
+    assert results["A2"]["value"] is True
