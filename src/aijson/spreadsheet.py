@@ -112,9 +112,9 @@ def apply_layout(ws: Any, layout: dict[str, Any]) -> None:
         ws.freeze_panes = layout["freeze"]
     if "gridlines" in layout:
         ws.sheet_view.showGridLines = layout["gridlines"]
-    if "zoom" in layout:
+    if layout.get("zoom") is not None:
         ws.sheet_view.zoomScale = int(layout["zoom"])
-    if layout.get("state") in {"hidden", "veryHidden"}:
+    if layout.get("state") in {"hidden", "veryHidden"} and len(ws.parent.worksheets) > 1:
         ws.sheet_state = layout["state"]
 
 
