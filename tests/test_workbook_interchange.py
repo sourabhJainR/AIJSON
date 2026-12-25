@@ -52,6 +52,31 @@ def test_delimited_export_strict_mode_rejects_loss():
         write_delimited_workbook(workbook, StringIO(), strict=True)
 
 
+def test_csv_formula_injection_is_neutralized_by_default():
+    workbook = Workbook(sheets=[Sheet(id="s", name="Data", cells=[
+        Cell("A1", value={"type": "string", "value": "=HYPERLINK(\"https://evil.example\")"}),
+        Cell("A2", value={"type": "string", "value": "  @SUM(1,2)"}),
+        Cell("A3", value={"type": "number", "value": -42}),
+        Cell("A4", formula=Formula("=1+2")),
+    ])])
+    output = StringIO()
+    write_delimited_workbook(workbook, output)
+    assert output.getvalue() == "'=HYPERLINK(\"https://evil.example\")\n'  @SUM(1,2)\n-42\n'=1+2\n"
+    unsafe = StringIO()
+    report = write_delimited_workbook(workbook, unsafe, safe=False)
+    assert "=1+2" in unsafe.getvalue()
+    assert any(issue.code == "CSV_FORMULA_INJECTION_RISK" for issue in report.unsupported)
+
+
+def test_html_export_rejects_sparse_unbounded_rectangle():
+    workbook = Workbook(sheets=[Sheet(id="s", name="Data", cells=[
+        Cell("A1", value={"type": "string", "value": "safe"}),
+        Cell("XFD1048576", value={"type": "string", "value": "far"}),
+    ])])
+    with pytest.raises(ValueError, match="HTML export cell limit"):
+        write_html_table(workbook, StringIO(), max_cells=100)
+
+
 def test_html_suppresses_active_content_and_enforces_size_limits():
     with pytest.raises(ValueError, match="byte limit"):
         read_html_tables(StringIO("<table></table>"), max_bytes=4)
