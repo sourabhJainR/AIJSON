@@ -91,7 +91,9 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
     if not isinstance(operations, list) or not operations:
         raise ValueError("operations must be a non-empty list")
     candidate = Workbook.from_dict(deepcopy(workbook.to_dict()))
-    if len(operations) > 100:\n        raise ValueError("a workbook transform preview may contain at most 100 operations")\n    allowed = {"set_value", "set_formula", "set_style", "set_hyperlink", "set_comment", "set_sheet_property", "rename_sheet"}
+    if len(operations) > 100:
+        raise ValueError("a workbook transform preview may contain at most 100 operations")
+    allowed = {"set_value", "set_formula", "set_style", "set_hyperlink", "set_comment", "set_sheet_property", "rename_sheet"}
     for operation in operations:
         if not isinstance(operation, dict) or operation.get("op") not in allowed:
             raise ValueError("unsupported workbook transformation operation")
