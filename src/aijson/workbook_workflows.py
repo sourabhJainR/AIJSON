@@ -12,7 +12,7 @@ from typing import Any
 from .formula_intelligence import analyze_formula
 from .workbook import Workbook
 from .workbook_changes import apply_workbook_patch, diff_workbooks, workbook_digest
-from .workbook_ops import iter_range, set_formula, set_value
+from .workbook_ops import get_cell, iter_range, set_formula, set_value
 
 
 def _sheet(workbook: Workbook, name: str):
@@ -91,7 +91,7 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
     if not isinstance(operations, list) or not operations:
         raise ValueError("operations must be a non-empty list")
     candidate = Workbook.from_dict(deepcopy(workbook.to_dict()))
-    allowed = {"set_value", "set_formula", "rename_sheet"}
+    if len(operations) > 100:\n        raise ValueError("a workbook transform preview may contain at most 100 operations")\n    allowed = {"set_value", "set_formula", "set_style", "set_hyperlink", "set_comment", "set_sheet_property", "rename_sheet"}
     for operation in operations:
         if not isinstance(operation, dict) or operation.get("op") not in allowed:
             raise ValueError("unsupported workbook transformation operation")
@@ -106,11 +106,42 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
             selected = _sheet(candidate, operation["sheet"])
             set_value(selected, operation["address"], operation["value"],
                       value_type=operation.get("value_type"))
-        else:
+        elif kind == "set_formula":
             if set(operation) != {"op", "sheet", "address", "expression"}:
                 raise ValueError("set_formula requires op, sheet, address and expression")
             selected = _sheet(candidate, operation["sheet"])
             set_formula(selected, operation["address"], operation["expression"])
+        elif kind in {"set_style", "set_hyperlink", "set_comment"}:
+            if set(operation) != {"op", "sheet", "address", "value"}:
+                raise ValueError(f"{kind} requires op, sheet, address and value")
+            selected = _sheet(candidate, operation["sheet"])
+            cell = get_cell(selected, operation["address"])
+            if cell is None:
+                cell = set_value(selected, operation["address"], None)
+            if kind == "set_style":
+                style_id = operation["value"]
+                if style_id is not None and str(style_id) not in candidate.styles:
+                    raise ValueError(f"unknown shared style id: {style_id}")
+                cell.style_id = str(style_id) if style_id is not None else None
+            elif kind == "set_hyperlink":
+                value = operation["value"]
+                if value is not None and (not isinstance(value, dict) or not isinstance(value.get("target"), str)):
+                    raise ValueError("hyperlink value must be null or an object with a target")
+                cell.hyperlink = deepcopy(value)
+            else:
+                value = operation["value"]
+                if value is not None and (not isinstance(value, dict) or not isinstance(value.get("text"), str)):
+                    raise ValueError("comment value must be null or an object with text")
+                cell.comment = deepcopy(value)
+        else:
+            if set(operation) != {"op", "sheet", "property", "value"}:
+                raise ValueError("set_sheet_property requires op, sheet, property and value")
+            selected = _sheet(candidate, operation["sheet"])
+            property_name = operation["property"]
+            if property_name not in {"dimensions", "merges", "tables", "validations",
+                                     "conditional_formats", "drawings", "protection", "print_settings"}:
+                raise ValueError(f"unsupported presentation property: {property_name}")
+            setattr(selected, property_name, deepcopy(operation["value"]))
     patch = diff_workbooks(workbook, candidate)
     changes = []
     for operation in patch["operations"]:
