@@ -251,6 +251,10 @@ def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") ->
             worksheet.cell(row_idx, col_idx, value)
     from .spreadsheet import apply_layout
     apply_layout(worksheet, layout)
+    # An exported workbook must always contain at least one visible worksheet.
+    # This adapter creates exactly one sheet, so source hidden/veryHidden state
+    # is retained in AIJSON metadata but cannot be applied to the output sheet.
+    worksheet.sheet_state = "visible"
     worksheet.title = (layout.get("title") or sheet)[:31]
     workbook.save(target)
     workbook.close()
