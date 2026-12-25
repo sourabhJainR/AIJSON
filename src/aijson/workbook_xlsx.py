@@ -71,16 +71,13 @@ def _opaque_package_parts(path: str | Path) -> list[str]:
             if name.startswith("xl/drawings/drawing") and name.endswith(".xml"):
                 try:
                     root = ET.fromstring(archive.read(name))
-                    unsupported_tags = {"sp", "cxnSp", "grpSp", "graphicFrame"}
-                    if any(node.tag.rsplit("}", 1)[-1] in unsupported_tags
-                           for node in root.iter()):
-                        # Chart graphicFrames are represented; shape/connector/group shapes are not.
-                        non_chart_shapes = any(
+                    # Chart graphicFrames are represented; shape/connector/group shapes are not.
+                    non_chart_shapes = any(
                             node.tag.rsplit("}", 1)[-1] in {"sp", "cxnSp", "grpSp"}
-                            for node in root.iter()
-                        )
-                        if non_chart_shapes:
-                            unsupported.append(name)
+                        for node in root.iter()
+                    )
+                    if non_chart_shapes:
+                        unsupported.append(name)
                 except ET.ParseError:
                     unsupported.append(name)
             if name.startswith("xl/charts/chart") and name.endswith(".xml"):
