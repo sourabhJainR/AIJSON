@@ -51,8 +51,6 @@ def diff_workbooks(before: Workbook, after: Workbook) -> dict[str,Any]:
     old={s["id"]:s for s in a["sheets"]}; new={s["id"]:s for s in b["sheets"]}
     ops=[]
     old_order=[s["id"] for s in a["sheets"]]; new_order=[s["id"] for s in b["sheets"]]
-    if old_order != new_order and set(old_order) == set(new_order):
-        ops.append({"op":"reorder_sheets","before":old_order,"order":new_order})
     for sid in sorted(set(old)|set(new)):
         x,y=old.get(sid),new.get(sid)
         if x is None: ops.append({"op":"add_sheet","sheet":deepcopy(y)}); continue
@@ -67,6 +65,9 @@ def diff_workbooks(before: Workbook, after: Workbook) -> dict[str,Any]:
             if x.get(key)!=y.get(key):
                 ops.append({"op":"set_sheet_property","sheet_id":sid,"property":key,
                             "before":x.get(key),"present":key in y,"value":deepcopy(y.get(key))})
+    post_add_delete=[sid for sid in old_order if sid in new] + sorted(set(new)-set(old))
+    if post_add_delete != new_order:
+        ops.append({"op":"reorder_sheets","before":post_add_delete,"order":new_order})
     am={k:v for k,v in a.items() if k!="sheets"}; bm={k:v for k,v in b.items() if k!="sheets"}
     if am!=bm: ops.append({"op":"set_workbook_metadata","before":am,"value":bm})
     return {"$aijson":"1.0","kind":"workbook_patch","base_digest":workbook_digest(before),
