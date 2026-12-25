@@ -45,6 +45,7 @@ from .workbook_changes import PatchConflict, apply_workbook_patch, diff_workbook
 from .formula_intelligence import analyze_formula, analyze_workbook_formulas, formula_impact, plan_incremental_recalculation, tokenize_formula, translate_formula
 from .workbook_ods import from_ods as read_workbook_ods, to_ods as write_workbook_ods
 from .workbook_google_sheets import from_google_sheets as read_workbook_google_sheets, to_google_sheets as write_workbook_google_sheets
+from .workbook_interchange import (iter_delimited_rows, read_delimited_workbook, write_delimited_workbook, read_html_tables, write_html_table)
 __all__ += ["PatchConflict","apply_workbook_patch","diff_workbooks","invert_workbook_patch","validate_workbook_patch","workbook_digest",
 "analyze_formula","analyze_workbook_formulas","formula_impact","plan_incremental_recalculation","tokenize_formula","translate_formula",
-"read_workbook_ods","write_workbook_ods","read_workbook_google_sheets","write_workbook_google_sheets"]
+"read_workbook_ods","write_workbook_ods","read_workbook_google_sheets","write_workbook_google_sheets",\n"iter_delimited_rows","read_delimited_workbook","write_delimited_workbook","read_html_tables","write_html_table"]
