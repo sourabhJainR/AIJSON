@@ -18,7 +18,7 @@ def sample():
         Cell("B4", value={"type": "number", "value": 11}),
         Cell("A5", value={"type": "string", "value": "South"}),
         Cell("B5", value={"type": "number", "value": 1000}),
-        Cell("C2", formula=Formula("=B2*2")),
+        Cell("A6", value={"type": "string", "value": "Central"}),\n        Cell("B6", value={"type": "number", "value": 13}),\n        Cell("A7", value={"type": "string", "value": "Coastal"}),\n        Cell("B7", value={"type": "number", "value": 14}),\n        Cell("A8", value={"type": "string", "value": "Metro"}),\n        Cell("B8", value={"type": "number", "value": 15}),\n        Cell("C2", formula=Formula("=B2*2")),
     ])])
 
 
@@ -31,7 +31,7 @@ def test_query_returns_sheet_and_cell_provenance():
 
 
 def test_profile_reports_types_and_numeric_outliers():
-    result = profile_range(sample(), sheet="Sales", reference="B2:B5")
+    result = profile_range(sample(), sheet="Sales", reference="B2:B8")
     assert result["numeric"]["count"] == 4
     assert result["numeric_outliers_iqr"][0]["value"] == 1000
 
