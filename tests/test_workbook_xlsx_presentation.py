@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from openpyxl import Workbook as OpenpyxlWorkbook, load_workbook
 from openpyxl.chart import BarChart, Reference
+from openpyxl.comments import Comment
 from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
@@ -22,7 +23,7 @@ def build_presentation_book(path):
     ws["B2"].fill = PatternFill("solid", fgColor="FFFF00")
     ws["B2"].number_format = '$#,##0.00'
     ws["A3"].hyperlink = "https://example.com"
-    ws["A3"].comment = __import__("openpyxl").comments.Comment("Reviewed", "AIJSON")
+    ws["A3"].comment = Comment("Reviewed", "AIJSON")
     ws.conditional_formatting.add(
         "B2:B3", FormulaRule(formula=["B2>150"], font=Font(color="FF00FF"))
     )
@@ -39,6 +40,8 @@ def build_presentation_book(path):
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.row_dimensions[2].height = 24
     ws.column_dimensions["A"].width = 28
+    ws.print_area = "A1:B3"
+    ws.sheet_view.showGridLines = False
     book.defined_names.add(DefinedName("RevenueTarget", attr_text="250"))
     ws.defined_names.add(DefinedName("LocalTarget", attr_text="200"))
     chart = BarChart()
@@ -75,6 +78,8 @@ def test_xlsx_round_trips_presentation_and_chart_definitions(tmp_path):
     assert ws.print_options.horizontalCentered is True
     assert ws.row_dimensions[2].height == 24
     assert ws.column_dimensions["A"].width == 28
+    assert str(ws.print_area) == "'Quarterly'!$A$1:$B$3"
+    assert ws.sheet_view.showGridLines is False
     assert "RevenueTable" in ws.tables
     assert len(ws._charts) == 1
     assert "RevenueTarget" in result.defined_names
@@ -109,3 +114,27 @@ def test_xlsx_opaque_package_roundtrip_remains_byte_identical(tmp_path):
     model, _ = read_workbook_xlsx(source, preserve_package=True)
     write_workbook_xlsx(model, output)
     assert source.read_bytes() == output.read_bytes()
+
+
+
+def test_xlsx_round_trips_embedded_image_bytes_and_anchor(tmp_path):
+    pil = pytest.importorskip("PIL.Image")
+    from openpyxl.drawing.image import Image as SpreadsheetImage
+
+    source, output = tmp_path / "image.xlsx", tmp_path / "image-out.xlsx"
+    picture = tmp_path / "pixel.png"
+    pil.new("RGB", (3, 2), "red").save(picture)
+    book = OpenpyxlWorkbook()
+    book.active["A1"] = "image"
+    book.active.add_image(SpreadsheetImage(picture), "C3")
+    book.save(source)
+
+    model, _ = read_workbook_xlsx(source, preserve_package=False)
+    drawing = model.sheets[0].drawings[0]
+    assert drawing["kind"] == "image"
+    assert drawing["width"] == 3 and drawing["height"] == 2
+    write_workbook_xlsx(model, output, strict=True)
+    loaded = load_workbook(output)
+    assert len(loaded.active._images) == 1
+    assert loaded.active._images[0].width == 3
+    assert loaded.active._images[0].height == 2
