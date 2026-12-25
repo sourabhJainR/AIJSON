@@ -10,6 +10,7 @@ from .events import (
 from .models import Document, FORMAT_VERSION, Record
 from .token_selection import FormatCandidate, FormatSelection, select_format
 from .validation import SchemaValidationError, validate
+from .spreadsheet import estimate_layout_tokens, formula_dependencies
 
 __all__ = [
     "AIJSONDecodeError", "AIJSONError", "Document", "Record", "FORMAT_VERSION",
@@ -19,4 +20,5 @@ __all__ = [
     "from_json", "to_json", "from_xml", "to_xml", "from_xlsx", "to_xlsx",
     "from_yaml", "to_yaml", "from_ndjson", "to_ndjson", "from_toon", "to_toon",
     "FormatCandidate", "FormatSelection", "select_format",
+    "estimate_layout_tokens", "formula_dependencies",
 ]
