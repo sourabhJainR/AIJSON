@@ -50,6 +50,7 @@ from .workbook_interchange import (iter_delimited_rows, read_delimited_workbook,
 from .workbook_xls import from_xls as read_workbook_xls, to_xls as write_workbook_xls
 from .workbook_workflows import query_range, profile_range, infer_schema, validate_range, preview_transform, approve_transform, explain_formula
 from .workbook_assistant import WorkbookProvider, GoogleSheetsConnector, propose_workbook_action
+from .workbook_capabilities import ADAPTER_CAPABILITIES, adapter_capabilities, conversion_loss_matrix
 __all__ += [
     "PatchConflict", "apply_workbook_patch", "diff_workbooks", "invert_workbook_patch",
     "validate_workbook_patch", "workbook_digest", "analyze_formula",
@@ -61,4 +62,4 @@ __all__ += [
     "profile_range", "preview_transform", "approve_transform", "explain_formula",
 ]
 
-__all__ += ["infer_schema", "validate_range", "WorkbookProvider", "GoogleSheetsConnector", "propose_workbook_action"]
+__all__ += ["infer_schema", "validate_range", "WorkbookProvider", "GoogleSheetsConnector", "propose_workbook_action", "ADAPTER_CAPABILITIES", "adapter_capabilities", "conversion_loss_matrix"]
