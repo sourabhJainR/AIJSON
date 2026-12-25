@@ -26,3 +26,12 @@ pytest
 ```
 
 Sanitized response-shaped fixtures cover OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Google Gemini generateContent. These are compatibility regression fixtures, not live API certification; provider APIs evolve and unsupported fields should be added as new fixtures. See [CONFORMANCE.md](CONFORMANCE.md) for stream, multimodal and preservation requirements.
+
+
+## XLSX layout and formula fidelity
+
+The XLSX adapter preserves sparse worksheet presentation metadata alongside records. Hidden rows and columns remain present in the data model, while renderers can choose Excel-faithful visibility or data-oriented inspection. Non-default row/column dimensions, outline and collapsed states, merged ranges, freeze panes, gridlines, zoom and worksheet visibility are captured where supported. Default properties are omitted to keep the representation lean.
+
+Formula cells are retained as inert `{"$formula":"=A1+B1"}` values. AIJSON also records direct cell-reference dependencies as a derived index, so downstream tools can trace cross-cell relationships without reparsing every formula. Import/export never recalculates formulas. The optional `estimate_layout_tokens(layout, model=...)` helper measures the compact layout payload with tiktoken when installed and otherwise reports a labelled byte-based estimate.
+
+Install XLSX support with `pip install aijson[xlsx]`; install model-aware token counting with `pip install aijson[tokenizer]`.
