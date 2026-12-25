@@ -92,7 +92,13 @@ class _Parser:
             if value in {"TRUE", "FALSE"}:
                 return value == "TRUE" if evaluate else None
             if self.peek() != ("op", "("):
-                raise FormulaError(f"unknown name: {value}")
+                if self.peek() == ("op", ":"):
+                    self.take()
+                    next_kind, last = self.take()
+                    if next_kind not in {"name", "ref"}:
+                        raise FormulaError("range endpoint must be a cell reference")
+                    return self.resolve(value + ":" + last) if evaluate else None
+                return self.resolve(value) if evaluate else None
             self.take()
             if value == "IF":
                 condition = self.expression(0, evaluate=evaluate)
@@ -292,3 +298,121 @@ def _letters(number: int) -> str:
         number, remainder = divmod(number - 1, 26)
         result = chr(65 + remainder) + result
     return result
+
+
+def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, dict[str, dict[str, Any]]]:
+    """Calculate supported formulas across worksheets, including quoted sheet references.
+
+    Formula source remains unchanged. Only the restricted parser and local workbook
+    values are accessible; external references and unsupported functions fail closed.
+    """
+    sheet_by_name = {sheet.name.casefold(): sheet for sheet in workbook.sheets}
+    sheet_index = {sheet.name.casefold(): index for index, sheet in enumerate(workbook.sheets)}
+    aliases: dict[str, tuple[str, str]] = {}
+    results: dict[str, dict[str, dict[str, Any]]] = {}
+    active: set[tuple[str, str]] = set()
+
+    def rewrite(expression: str) -> str:
+        pattern = re.compile(
+            r"'((?:[^']|'')+)'!\$?([A-Z]{1,3})\$?([1-9][0-9]*)"
+            r"|([A-Za-z_][A-Za-z0-9_.]*)!\$?([A-Z]{1,3})\$?([1-9][0-9]*)",
+            re.IGNORECASE,
+        )
+        output = []
+        position = 0
+        while position < len(expression):
+            if expression[position] == '"':
+                end = position + 1
+                while end < len(expression):
+                    if expression[end] == '"':
+                        if end + 1 < len(expression) and expression[end + 1] == '"':
+                            end += 2
+                            continue
+                        end += 1
+                        break
+                    end += 1
+                output.append(expression[position:end])
+                position = end
+                continue
+            match = pattern.match(expression, position)
+            if not match:
+                output.append(expression[position])
+                position += 1
+                continue
+            sheet_name = (match.group(1) or match.group(4)).replace("''", "'")
+            column = match.group(2) or match.group(5)
+            row = match.group(3) or match.group(6)
+            key = sheet_name.casefold()
+            if key not in sheet_by_name:
+                raise FormulaError(f"unknown worksheet reference: {sheet_name}")
+            alias = f"_s{sheet_index[key]}_{column.upper()}{int(row)}"
+            aliases[alias.upper()] = (sheet_by_name[key].name, f"{column.upper()}{int(row)}")
+            output.append(alias)
+            position = match.end()
+        return "".join(output)
+
+    def decode(reference: str, current_sheet: str) -> tuple[str, str]:
+        alias = aliases.get(reference.upper())
+        if alias:
+            return alias
+        return current_sheet, reference.upper()
+
+    def calculate(sheet_name: str, address: str) -> dict[str, Any]:
+        sheet = sheet_by_name[sheet_name.casefold()]
+        cells = {cell.address: cell for cell in sheet.cells}
+        cell = cells.get(address.upper())
+        if cell is None:
+            return {"type": "blank", "value": None}
+        if cell.formula is None:
+            return cell.value or {"type": "blank", "value": None}
+        key = (sheet.name.casefold(), address.upper())
+        if key in results.setdefault(sheet.name, {}):
+            return results[sheet.name][address.upper()]
+        if key in active:
+            raise FormulaError("#CIRCULAR!")
+        active.add(key)
+        try:
+            expression = cell.formula.expression[1:] if cell.formula.expression.startswith("=") else cell.formula.expression
+            expression = rewrite(expression)
+
+            def resolve(reference: str):
+                if ":" in reference:
+                    first, last = reference.split(":", 1)
+                    first_sheet, first_address = decode(first, sheet.name)
+                    last_alias = aliases.get(last.upper())
+                    last_sheet, last_address = last_alias if last_alias else (first_sheet, last.upper())
+                    if first_sheet.casefold() != last_sheet.casefold():
+                        raise FormulaError("cross-sheet ranges must use one worksheet")
+                    a = _CELL_ADDRESS.fullmatch(first_address)
+                    b = _CELL_ADDRESS.fullmatch(last_address)
+                    if not a or not b:
+                        raise FormulaError(f"invalid range: {reference}")
+                    r1, r2 = int(a.group(2)), int(b.group(2))
+                    c1, c2 = _col(a.group(1)), _col(b.group(1))
+                    if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
+                        raise FormulaError("range is reversed or exceeds 100,000 cells")
+                    return [resolve(f"{_letters(col)}{row}") for row in range(r1, r2+1)
+                            for col in range(c1, c2+1)]
+                target_sheet, target_address = decode(reference, sheet.name)
+                value = calculate(target_sheet, target_address)
+                if value.get("type") == "error":
+                    raise FormulaError(str(value.get("value")))
+                return value.get("value")
+
+            value = _Parser(expression, resolve).parse()
+            result = {"type": "boolean" if isinstance(value, bool) else
+                      "number" if isinstance(value, (int, float)) else "string", "value": value}
+        except (FormulaError, ArithmeticError, ValueError, TypeError) as exc:
+            result = {"type": "error", "value": str(exc) if str(exc).startswith("#") else "#VALUE!"}
+        finally:
+            active.discard(key)
+        results.setdefault(sheet.name, {})[address.upper()] = result
+        if overwrite_cached:
+            cell.formula.cached_value = result
+        return result
+
+    for sheet in workbook.sheets:
+        for cell in sorted(sheet.cells, key=lambda item: _address_sort_key(item.address)):
+            if cell.formula is not None:
+                calculate(sheet.name, cell.address)
+    return results
