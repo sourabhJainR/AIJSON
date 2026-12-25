@@ -181,3 +181,14 @@ def test_multi_criteria_aggregate_functions():
     assert results["E1"]["value"] == 1
     assert results["E2"]["value"] == 20
     assert results["E3"]["value"] == 15
+
+
+def test_formula_percent_operator_and_unary_power_precedence():
+    sheet = Sheet(id="s", name="Operators")
+    set_formula(sheet, "A1", "=200*10%")
+    set_formula(sheet, "A2", "=-2^2")
+    set_formula(sheet, "A3", "=2^-2")
+    results = calculate_sheet(sheet)
+    assert results["A1"]["value"] == 20
+    assert results["A2"]["value"] == -4
+    assert results["A3"]["value"] == 0.25
