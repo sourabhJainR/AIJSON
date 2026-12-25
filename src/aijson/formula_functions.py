@@ -84,6 +84,18 @@ def _criterion(value: Any, criterion: Any) -> bool:
             ">": left > right, "<=": left <= right, ">=": left >= right}[operator]
 
 
+def _time(value: Any) -> dt.time:
+    if isinstance(value, dt.datetime):
+        return value.time()
+    if isinstance(value, dt.time):
+        return value
+    raw = str(value)
+    try:
+        return dt.datetime.fromisoformat(raw.replace("Z", "+00:00")).time()
+    except ValueError:
+        return dt.time.fromisoformat(raw)
+
+
 def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
@@ -243,7 +255,7 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
             value = _date(first)
             return {"YEAR": value.year, "MONTH": value.month, "DAY": value.day}[name]
         if name in {"HOUR", "MINUTE", "SECOND"}:
-            value = first if isinstance(first, dt.time) else dt.time.fromisoformat(str(first))
+            value = _time(first)
             return {"HOUR": value.hour, "MINUTE": value.minute, "SECOND": value.second}[name]
         if name == "TIME":
             seconds = int(_number(args[0]))*3600 + int(_number(args[1]))*60 + int(_number(args[2]))
@@ -257,7 +269,10 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
             return next_month - dt.timedelta(days=1)
         if name == "WEEKDAY":
             date = _date(first); kind = int(_number(args[1])) if len(args) > 1 else 1
-            return date.weekday() + 1 if kind == 2 else (date.weekday() + 1) % 7 + 1
+            if kind == 2: return date.weekday() + 1
+            if kind == 3: return date.weekday()
+            if kind == 1: return (date.weekday() + 1) % 7 + 1
+            raise ValueError("#NUM!")
         if name == "DAYS": return (_date(args[0]) - _date(args[1])).days
 
     if name in {"INDEX", "MATCH", "VLOOKUP", "HLOOKUP", "XLOOKUP"}:
