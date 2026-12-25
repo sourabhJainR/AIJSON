@@ -11,7 +11,6 @@ import io
 import json
 import zipfile
 import xml.etree.ElementTree as ET
-from copy import copy
 from pathlib import Path
 from typing import Any
 
