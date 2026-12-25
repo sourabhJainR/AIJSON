@@ -88,3 +88,23 @@ def test_formula_iferror_lazily_uses_fallback_only_for_errors():
     results = calculate_sheet(sheet)
     assert results["A1"] == {"type": "number", "value": 25}
     assert results["A2"] == {"type": "number", "value": 5}
+
+
+def test_cell_mutations_preserve_existing_style_hyperlink_comment_and_extensions():
+    sheet = Sheet(id="s", name="Styled", cells=[
+        Cell("A1", value={"type": "string", "value": "before"}, style_id="7",
+             hyperlink={"target": "https://example.com"},
+             comment={"text": "keep", "author": "tester"},
+             extensions={"vendor": {"key": "value"}})
+    ])
+    set_value(sheet, "A1", 12)
+    cell = get_cell(sheet, "A1")
+    assert cell.style_id == "7"
+    assert cell.hyperlink["target"] == "https://example.com"
+    assert cell.comment["text"] == "keep"
+    assert cell.extensions["vendor"]["key"] == "value"
+    set_formula(sheet, "A1", "=B1+1")
+    cell = get_cell(sheet, "A1")
+    assert cell.style_id == "7"
+    assert cell.hyperlink["target"] == "https://example.com"
+    assert cell.comment["text"] == "keep"
