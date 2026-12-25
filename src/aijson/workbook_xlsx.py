@@ -203,6 +203,12 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                 tables=[{"name": table.name, "display_name": table.displayName,
                          "ref": table.ref, "style": table.tableStyleInfo.name
                          if table.tableStyleInfo else None,
+                         "header_row_count": table.headerRowCount or 1,
+                         "totals_row_count": table.totalsRowCount or (1 if table.totalsRowShown else 0),
+                         "columns": [{"id": column.id, "name": column.name,
+                                      "totals_row_function": column.totalsRowFunction,
+                                      "totals_row_label": column.totalsRowLabel}
+                                     for column in table.tableColumns],
                          "table_xml": _xml_text(table)}
                         for table in ws.tables.values()],
                 validations=[_validation_dict(item) for item in ws.data_validations.dataValidation],
