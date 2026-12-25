@@ -271,6 +271,19 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
             rule = rules[name]
             if not isinstance(rule, dict) or set(rule) - allowed:
                 raise ValueError(f"unsupported validation rule for column {name}")
+            if "required" in rule and not isinstance(rule["required"], bool):
+                raise TypeError(f"required must be boolean for column {name}")
+            if any(key in rule and (not isinstance(rule[key], (int, float)) or isinstance(rule[key], bool))
+                   for key in ("min", "max")):
+                raise TypeError(f"min/max must be numeric for column {name}")
+            if "min" in rule and "max" in rule and rule["min"] > rule["max"]:
+                raise ValueError(f"min cannot exceed max for column {name}")
+            if "max_length" in rule and (not isinstance(rule["max_length"], int)
+                                         or isinstance(rule["max_length"], bool)
+                                         or rule["max_length"] < 0):
+                raise ValueError(f"max_length must be a non-negative integer for column {name}")
+            if "allowed_values" in rule and not isinstance(rule["allowed_values"], list):
+                raise TypeError(f"allowed_values must be a list for column {name}")
             value = row[column_index] if column_index < len(row) else None
             source_cell = result["provenance"][row_index-1][column_index]
             location = {"sheet": sheet, "cell": source_cell["cell"] if source_cell else None,
