@@ -147,7 +147,12 @@ def _python_value(value: dict[str, Any] | None) -> Any:
 
 
 def _xml_text(node: Any) -> str:
-    return ET.tostring(node.to_tree(), encoding="unicode")
+    tree = node.to_tree()
+    try:
+        return ET.tostring(tree, encoding="unicode")
+    except TypeError:
+        from openpyxl.xml.functions import tostring
+        return tostring(tree, encoding="unicode")
 
 
 def _serialisable_values(obj: Any) -> dict[str, Any]:
