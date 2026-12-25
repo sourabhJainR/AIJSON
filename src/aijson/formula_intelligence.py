@@ -169,7 +169,8 @@ def formula_impact(workbook: Workbook, changed_cells: list[str]) -> dict[str, An
                 seen.add(dependent)
                 queue.append(dependent)
     return {"changed": changed_cells, "affected_formulas": sorted(seen),
-            "cycles": graph["cycles"]}
+            "cycles": graph["cycles"],
+            "unresolved_references": graph.get("unresolved_references", [])}
 
 def plan_incremental_recalculation(workbook: Workbook, changed_cells: list[str]) -> dict[str,Any]:
     """Return affected formulas in dependency order; execution remains opt-in."""
