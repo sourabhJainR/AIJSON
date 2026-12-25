@@ -98,11 +98,11 @@ def _range_matrix(value: Any) -> list[list[Any]]:
 
 def _supported() -> dict[str, str]:
     groups = {
-        "logical": "AND OR NOT XOR IF IFERROR IFNA ISERROR ISERR ISNA TRUE FALSE",
+        "logical": "AND OR NOT XOR IF IFERROR IFNA IFS SWITCH CHOOSE ISERROR ISERR ISNA TRUE FALSE",
         "math": "SUM AVERAGE MIN MAX COUNT COUNTA PRODUCT ABS ROUND ROUNDUP ROUNDDOWN INT MOD POWER SQRT SIGN TRUNC CEILING FLOOR EVEN ODD PI EXP LN LOG LOG10 SIN COS TAN ASIN ACOS ATAN DEGREES RADIANS",
         "text": "LEN LEFT RIGHT MID TRIM LOWER UPPER PROPER CONCAT CONCATENATE TEXTJOIN SUBSTITUTE FIND SEARCH EXACT REPT VALUE CLEAN",
         "date_time": "DATE YEAR MONTH DAY HOUR MINUTE SECOND TIME DATEVALUE EOMONTH WEEKDAY DAYS",
-        "lookup_reference": "INDEX MATCH VLOOKUP HLOOKUP XLOOKUP",
+        "lookup_reference": "INDEX MATCH VLOOKUP HLOOKUP XLOOKUP LOOKUP",
         "statistical": "MEDIAN MODE.SNGL STDEV.S STDEV.P VAR.S VAR.P LARGE SMALL RANK.EQ PERCENTILE.INC QUARTILE.INC COUNTIF SUMIF AVERAGEIF",
         "information": "ISBLANK ISNUMBER ISTEXT ISLOGICAL ISERROR NA",
     }
@@ -275,6 +275,13 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
         if name == "INDEX":
             matrix = _range_matrix(args[0]); row = int(_number(args[1]))
             col = int(_number(args[2])) if len(args) > 2 else 1
+            if row == 0 and col == 0: return RangeValue(tuple(tuple(line) for line in matrix))
+            if row == 0:
+                if col < 1 or any(col > len(line) for line in matrix): raise ValueError("#REF!")
+                return [line[col-1] for line in matrix]
+            if col == 0:
+                if row < 1 or row > len(matrix): raise ValueError("#REF!")
+                return list(matrix[row-1])
             if row < 1 or col < 1 or row > len(matrix) or col > len(matrix[row-1]): raise ValueError("#REF!")
             return matrix[row-1][col-1]
         if name in {"VLOOKUP", "HLOOKUP"}:
@@ -285,19 +292,49 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
                 if index < 0 or any(index >= len(row) for row in matrix): raise ValueError("#REF!")
                 for row in matrix:
                     if _criterion(row[0], needle): return row[index]
+                if approximate:
+                    eligible = [row for row in matrix if row and row[0] <= needle]
+                    if eligible: return eligible[-1][index]
             else:
-                if not matrix or index >= len(matrix): raise ValueError("#REF!")
+                if not matrix or index < 0 or index >= len(matrix): raise ValueError("#REF!")
                 for col, value in enumerate(matrix[0]):
                     if _criterion(value, needle): return matrix[index][col]
-            if approximate: raise ValueError("#N/A")
+                if approximate:
+                    eligible = [col for col, value in enumerate(matrix[0]) if value <= needle]
+                    if eligible: return matrix[index][eligible[-1]]
             raise ValueError("#N/A")
         if name == "XLOOKUP":
             needle, lookup, result = args[:3]
             lookup_values = flatten([lookup]); result_values = flatten([result])
-            for index, value in enumerate(lookup_values):
-                if value == needle and index < len(result_values): return result_values[index]
-            if len(args) > 3: return args[3]
+            if len(args) > 3 and args[3] is not None:
+                fallback = args[3]
+            else:
+                fallback = None
+            match_mode = int(_number(args[4])) if len(args) > 4 else 0
+            search_mode = int(_number(args[5])) if len(args) > 5 else 1
+            indices = range(len(lookup_values)-1, -1, -1) if search_mode == -1 else range(len(lookup_values))
+            for index in indices:
+                value = lookup_values[index]
+                exact = value == needle
+                if match_mode == 2 and isinstance(value, str) and isinstance(needle, str):
+                    exact = re.fullmatch("^" + re.escape(needle).replace(r"\\*", ".*").replace(r"\\?", ".") + "$", value) is not None
+                if exact and index < len(result_values): return result_values[index]
+            if match_mode in {-1, 1}:
+                eligible = [(index, value) for index, value in enumerate(lookup_values)
+                            if (value < needle if match_mode == -1 else value > needle)]
+                if eligible:
+                    chosen = max(eligible, key=lambda pair: pair[1]) if match_mode == -1 else min(eligible, key=lambda pair: pair[1])
+                    if chosen[0] < len(result_values): return result_values[chosen[0]]
+            if len(args) > 3: return fallback
             raise ValueError("#N/A")
+        if name == "LOOKUP":
+            needle, lookup = args[:2]
+            result = args[2] if len(args) > 2 else lookup
+            lookup_values, result_values = flatten([lookup]), flatten([result])
+            eligible = [(index, value) for index, value in enumerate(lookup_values)
+                        if value <= needle and index < len(result_values)]
+            if not eligible: raise ValueError("#N/A")
+            return result_values[eligible[-1][0]]
 
     if name in {"COUNTIF", "SUMIF", "AVERAGEIF"}:
         criteria_values = flatten([args[0]])
@@ -334,6 +371,23 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
     if name == "IF":
         if len(args) not in {2, 3}: raise ValueError("#VALUE!")
         return args[1] if args[0] else args[2] if len(args) == 3 else False
+    if name == "IFS":
+        if len(args) < 2 or len(args) % 2: raise ValueError("#VALUE!")
+        for condition, result in zip(args[::2], args[1::2]):
+            if bool(condition): return result
+        raise ValueError("#N/A")
+    if name == "SWITCH":
+        if len(args) < 3: raise ValueError("#VALUE!")
+        expression = args[0]
+        for index in range(1, len(args)-1, 2):
+            if expression == args[index]: return args[index+1]
+        if len(args) % 2 == 0: return args[-1]
+        raise ValueError("#N/A")
+    if name == "CHOOSE":
+        if len(args) < 2: raise ValueError("#VALUE!")
+        index = int(_number(args[0]))
+        if index < 1 or index >= len(args): raise ValueError("#VALUE!")
+        return args[index]
     if name == "AND": return all(bool(value) for value in values)
     if name == "OR": return any(bool(value) for value in values)
     if name == "NOT": return not bool(first)
