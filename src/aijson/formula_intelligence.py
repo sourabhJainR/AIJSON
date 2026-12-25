@@ -155,6 +155,30 @@ def _add_named_dependencies(workbook: Workbook, graph: dict[str, Any]) -> dict[s
     graph["dependents"] = {
         key: sorted(set(value)) for key, value in graph["dependents"].items()
     }
+    formula_nodes = set(graph["dependencies"])
+    adjacency = {node: [ref for ref in refs if ref in formula_nodes]
+                 for node, refs in graph["dependencies"].items()}
+    visiting: list[str] = []
+    visited: set[str] = set()
+    cycles: list[list[str]] = []
+
+    def visit(node: str) -> None:
+        if node in visiting:
+            cycle = visiting[visiting.index(node):] + [node]
+            if cycle not in cycles:
+                cycles.append(cycle)
+            return
+        if node in visited:
+            return
+        visiting.append(node)
+        for dependency in adjacency.get(node, []):
+            visit(dependency)
+        visiting.pop()
+        visited.add(node)
+
+    for node in sorted(adjacency):
+        visit(node)
+    graph["cycles"] = cycles
     return graph
 
 
