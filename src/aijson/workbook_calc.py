@@ -98,7 +98,15 @@ class _Parser:
             self.take()
             right = self.expression(precedence + (0 if operator == "^" else 1),
                                     evaluate=evaluate)
-            left = self.apply(operator, left, right) if evaluate else None
+            if evaluate:
+                try:
+                    left = self.apply(operator, left, right)
+                except FormulaError:
+                    raise
+                except (ArithmeticError, TypeError, ValueError) as exc:
+                    raise FormulaError("#VALUE!") from exc
+            else:
+                left = None
         return left
 
     def primary(self, *, evaluate: bool = True) -> Any:
@@ -230,7 +238,7 @@ class _Parser:
         from .formula_functions import evaluate_function
         try:
             return evaluate_function(name, args)
-        except ValueError as exc:
+        except (ValueError, ArithmeticError, TypeError, IndexError) as exc:
             raise FormulaError(str(exc)) from exc
 
 
