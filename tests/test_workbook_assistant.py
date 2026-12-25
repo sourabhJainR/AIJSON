@@ -76,7 +76,7 @@ def test_google_sheets_connector_requires_credentials_and_write_approval():
     connector = GoogleSheetsConnector(transport)
     with pytest.raises(PermissionError):
         connector.read_workbook("sheet-123", credentials=None)
-    workbook, report = connector.read_workbook("sheet-123", credentials="token")
+    workbook, _ = connector.read_workbook("sheet-123", credentials="token")
     assert workbook.title == "Remote"
     assert workbook.sheets[0].cells[1].value["value"] == 12
     with pytest.raises(PermissionError):
