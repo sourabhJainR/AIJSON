@@ -6,6 +6,7 @@ resolved from the in-memory workbook and cannot access external resources.
 from __future__ import annotations
 
 import datetime as dt
+from copy import deepcopy
 import math
 import re
 import statistics
@@ -112,6 +113,11 @@ FUNCTION_REGISTRY = {
     name: {"group": group, "deterministic": True, "external_access": False}
     for name, group in _supported().items()
 }
+
+
+def formula_function_registry() -> dict[str, dict[str, Any]]:
+    """Return a detached capability manifest for supported calculation functions."""
+    return deepcopy(FUNCTION_REGISTRY)
 
 
 def evaluate_function(name: str, args: list[Any]) -> Any:
