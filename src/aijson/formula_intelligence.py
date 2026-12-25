@@ -106,6 +106,7 @@ def _named_target_cells(name: dict[str, Any], current_sheet: str, workbook: Work
 
 
 def _add_named_dependencies(workbook: Workbook, graph: dict[str, Any]) -> dict[str, Any]:
+    from .workbook_structured import iter_structured_references, structured_reference_cells
     for sheet_index, sheet in enumerate(workbook.sheets):
         names = _scoped_names(workbook, sheet_index)
         name_map = {key: item.get("attr_text") for key, item in names.items()}
@@ -119,6 +120,14 @@ def _add_named_dependencies(workbook: Workbook, graph: dict[str, Any]) -> dict[s
                 if not definition:
                     continue
                 for target in _named_target_cells(definition, sheet.name, workbook):
+                    graph["dependencies"].setdefault(formula_node, []).append(target)
+                    graph["dependents"].setdefault(target, []).append(formula_node)
+            for table_name, qualifier, column_name, _, _ in iter_structured_references(cell.formula.expression):
+                target_sheet, addresses = structured_reference_cells(
+                    workbook, current_sheet=sheet.name, current_address=cell.address,
+                    table_name=table_name, column_name=column_name, qualifier=qualifier)
+                for address in addresses:
+                    target = f"{target_sheet}!{address}"
                     graph["dependencies"].setdefault(formula_node, []).append(target)
                     graph["dependents"].setdefault(target, []).append(formula_node)
     graph["dependencies"] = {
