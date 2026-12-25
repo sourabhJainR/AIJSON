@@ -29,3 +29,18 @@ for (const vector of patchSuite.vectors) {
   try { validateWorkbookPatch(vector.patch); } catch { accepted = false; }
   if (accepted !== vector.valid) throw new Error(`patch vector ${vector.name}: expected valid=${vector.valid}, got ${accepted}`);
 }
+
+const validReorder = {
+  $aijson: "1.0", kind: "workbook_patch",
+  base_digest: "a".repeat(64), target_digest: "b".repeat(64),
+  operations: [{ op: "reorder_sheets", before: ["sheet-a", "sheet-b"], order: ["sheet-b", "sheet-a"] }],
+};
+validateWorkbookPatch(validReorder);
+const invalidReorder = {
+  ...validReorder,
+  operations: [{ op: "reorder_sheets", before: ["sheet-a", "sheet-a"], order: ["sheet-a", "sheet-b"] }],
+};
+let rejectedInvalidReorder = false;
+try { validateWorkbookPatch(invalidReorder); } catch { rejectedInvalidReorder = true; }
+if (!rejectedInvalidReorder) throw new Error("reorder_sheets must reject duplicate or mismatched IDs");
+console.log("passed TypeScript reorder_sheets patch compatibility checks");
