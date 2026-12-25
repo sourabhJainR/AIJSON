@@ -316,6 +316,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
     results: dict[str, dict[str, dict[str, Any]]] = {}
     active: set[tuple[str, str]] = set()
     active_names: set[tuple[str, str]] = set()
+    cells_by_sheet = {sheet.name.casefold(): {cell.address: cell for cell in sheet.cells}
+                      for sheet in workbook.sheets}
     formula_count = sum(cell.formula is not None for sheet in workbook.sheets for cell in sheet.cells)
     if formula_count > max_formulas:
         raise ValueError("workbook formula count exceeds configured limit")
@@ -368,7 +370,7 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
 
     def calculate(sheet_name: str, address: str) -> dict[str, Any]:
         sheet = sheet_by_name[sheet_name.casefold()]
-        cells = {cell.address: cell for cell in sheet.cells}
+        cells = cells_by_sheet[sheet.name.casefold()]
         cell = cells.get(address.upper())
         if cell is None:
             return {"type": "blank", "value": None}
