@@ -263,7 +263,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                     },
                     "column_dimensions": {
                         str(key): {"width": dim.width, "hidden": dim.hidden,
-                                   "outline_level": dim.outlineLevel, "style_id": dim.style}
+                                   "outline_level": dim.outlineLevel, "style_id": dim.style_id}
                         for key, dim in ws.column_dimensions.items()
                         if dim.width is not None or dim.hidden or dim.outlineLevel or dim.has_style
                     },
