@@ -52,11 +52,13 @@ def test_workbook_calculation_resolves_global_local_and_range_names():
                 Cell("A2", formula=Formula("=SUM(SalesRange)")),
                 Cell("A3", formula=Formula("=LocalBudget+1")),
                 Cell("A4", formula=Formula("=SUM('Assumptions'!$A$1:$A$2)")),
+                Cell("A5", formula=Formula("=SUM(NestedRange)")),
             ]),
         ],
         defined_names=[
             {"name": "TaxRate", "attr_text": "0.15"},
             {"name": "SalesRange", "attr_text": "'Assumptions'!$A$1:$A$2"},
+            {"name": "NestedRange", "attr_text": "SalesRange"},
             {"name": "LocalBudget", "attr_text": "50", "local_sheet_id": 1},
         ],
     )
@@ -66,6 +68,7 @@ def test_workbook_calculation_resolves_global_local_and_range_names():
     assert results["Forecast"]["A2"]["value"] == 42
     assert results["Forecast"]["A3"]["value"] == 51
     assert results["Forecast"]["A4"]["value"] == 42
+    assert results["Forecast"]["A5"]["value"] == 42
 
 
 def test_formula_calculation_limits_reject_unbounded_work():
@@ -192,3 +195,9 @@ def test_formula_percent_operator_and_unary_power_precedence():
     assert results["A1"]["value"] == 20
     assert results["A2"]["value"] == -4
     assert results["A3"]["value"] == 0.25
+
+
+def test_formula_analysis_recognizes_a_trailing_defined_name():
+    from aijson.formula_intelligence import analyze_formula
+    analysis = analyze_formula("=SalesRange", {"SalesRange": "'Data'!$A$1:$A$3"})
+    assert analysis["named_references"][0]["name"] == "SalesRange"
