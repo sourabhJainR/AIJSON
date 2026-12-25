@@ -174,7 +174,7 @@ class _TableParser(HTMLParser):
 
 def read_html_tables(source: str | Path | TextIO, *, encoding: str = "utf-8",
                      max_tables: int = 100, max_rows: int = 100_000,
-                     max_cells: int = 1_000_000) -> tuple[list[Workbook], ConversionReport]:
+                     max_cells: int = 1_000_000, max_bytes: int = 16 * 1024 * 1024) -> tuple[list[Workbook], ConversionReport]:
     """Import HTML tables as separate workbooks, ignoring active content and attributes."""
     if hasattr(source, "read"):
         html = source.read()
