@@ -1,6 +1,5 @@
 from aijson import Cell, Formula, Sheet, Workbook, calculate_workbook, formula_impact
 from aijson.formula_intelligence import analyze_formula
-from aijson.workbook_ops import set_value
 
 
 def build_table_workbook():
