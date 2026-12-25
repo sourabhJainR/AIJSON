@@ -1,0 +1,77 @@
+from aijson import Cell, Formula, Sheet, Workbook, calculate_sheet, calculate_workbook
+from aijson.formula_functions import FUNCTION_REGISTRY
+from aijson.workbook_ops import set_formula, set_value
+
+
+def test_formula_function_registry_and_math_text_lookup_statistics():
+    sheet = Sheet(id="s", name="Data")
+    set_value(sheet, "A1", "West")
+    set_value(sheet, "B1", 100)
+    set_value(sheet, "A2", "East")
+    set_value(sheet, "B2", 250)
+    set_value(sheet, "A3", "North")
+    set_value(sheet, "B3", 150)
+    set_formula(sheet, "D1", "=SUM(B1:B3)")
+    set_formula(sheet, "D2", "=AVERAGE(B1:B3)")
+    set_formula(sheet, "D3", '=COUNTIF(B1:B3,">100")')
+    set_formula(sheet, "D4", '=VLOOKUP("East",A1:B3,2,FALSE)')
+    set_formula(sheet, "D5", "=INDEX(A1:B3,2,2)")
+    set_formula(sheet, "D6", '=MATCH("North",A1:A3,0)')
+    set_formula(sheet, "D7", '=TEXTJOIN("-",TRUE,A1:A3)')
+    set_formula(sheet, "D8", "=MEDIAN(B1:B3)")
+    results = calculate_sheet(sheet)
+    assert results["D1"]["value"] == 500
+    assert results["D2"]["value"] == 500 / 3
+    assert results["D3"]["value"] == 2
+    assert results["D4"]["value"] == 250
+    assert results["D5"]["value"] == 250
+    assert results["D6"]["value"] == 3
+    assert results["D7"]["value"] == "West-East-North"
+    assert results["D8"]["value"] == 150
+    assert FUNCTION_REGISTRY["VLOOKUP"]["group"] == "lookup_reference"
+
+
+def test_formula_date_functions_return_typed_dates():
+    sheet = Sheet(id="s", name="Dates")
+    set_formula(sheet, "A1", "=DATE(2026,12,25)")
+    set_formula(sheet, "A2", "=EOMONTH(A1,1)")
+    results = calculate_sheet(sheet)
+    assert results["A1"] == {"type": "date", "value": "2026-12-25"}
+    assert results["A2"] == {"type": "date", "value": "2027-01-31"}
+
+
+def test_workbook_calculation_resolves_global_local_and_range_names():
+    workbook = Workbook(
+        sheets=[
+            Sheet(id="a", name="Assumptions", cells=[
+                Cell("A1", value={"type": "number", "value": 20}),
+                Cell("A2", value={"type": "number", "value": 22}),
+            ]),
+            Sheet(id="f", name="Forecast", cells=[
+                Cell("A1", formula=Formula("=B1*TaxRate")),
+                Cell("A2", formula=Formula("=SUM(SalesRange)")),
+                Cell("A3", formula=Formula("=LocalBudget+1")),
+                Cell("A4", formula=Formula("=SUM('Assumptions'!$A$1:$A$2)")),
+            ]),
+        ],
+        defined_names=[
+            {"name": "TaxRate", "attr_text": "0.15"},
+            {"name": "SalesRange", "attr_text": "'Assumptions'!$A$1:$A$2"},
+            {"name": "LocalBudget", "attr_text": "50", "local_sheet_id": 1},
+        ],
+    )
+    set_value(workbook.sheets[1], "B1", 200)
+    results = calculate_workbook(workbook)
+    assert results["Forecast"]["A1"]["value"] == 30
+    assert results["Forecast"]["A2"]["value"] == 42
+    assert results["Forecast"]["A3"]["value"] == 51
+    assert results["Forecast"]["A4"]["value"] == 42
+
+
+def test_formula_calculation_limits_reject_unbounded_work():
+    import pytest
+    sheet = Sheet(id="s", name="Limits")
+    set_formula(sheet, "A1", "=SUM(A1:A100)")
+    with pytest.raises(ValueError, match="formula count"):
+        calculate_sheet(sheet, max_formulas=0)
+    assert calculate_sheet(sheet, max_range_cells=10)["A1"]["type"] == "error"
