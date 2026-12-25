@@ -90,7 +90,13 @@ def _scoped_names(workbook: Workbook, sheet_index: int) -> dict[str, dict[str, A
     }
 
 
-def _named_target_cells(name: dict[str, Any], current_sheet: str, workbook: Workbook) -> list[str]:
+def _named_target_cells(name: dict[str, Any], current_sheet: str, workbook: Workbook,
+                        seen: set[str] | None = None) -> list[str]:
+    seen = set() if seen is None else seen
+    key = f"{name.get('local_sheet_id')}:{str(name.get('name', '')).casefold()}"
+    if key in seen:
+        return []
+    seen.add(key)
     target = str(name.get("attr_text", "")).strip().lstrip("=")
     if not target:
         return []
@@ -98,10 +104,16 @@ def _named_target_cells(name: dict[str, Any], current_sheet: str, workbook: Work
     cells: list[str] = []
     for reference in references:
         expanded = _expand_range(reference, 10_000)
-        if expanded:
-            cells.extend(expanded)
-        else:
-            cells.append(reference)
+        cells.extend(expanded if expanded else [reference])
+    sheet_index = next((index for index, sheet in enumerate(workbook.sheets)
+                        if sheet.name.casefold() == current_sheet.casefold()), 0)
+    names = _scoped_names(workbook, sheet_index)
+    analysis = analyze_formula(target, {item: value.get("attr_text")
+                                        for item, value in names.items()})
+    for reference in analysis["named_references"]:
+        nested = names.get(reference["name"].casefold())
+        if nested:
+            cells.extend(_named_target_cells(nested, current_sheet, workbook, seen))
     return list(dict.fromkeys(cells))
 
 
