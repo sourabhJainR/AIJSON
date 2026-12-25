@@ -102,3 +102,48 @@ def test_schema_inference_and_quality_rules_are_offline_and_provenance_backed():
     assert quality["valid"] is False
     assert any(issue["code"] == "MAX" and issue["cell"] == "B5"
                for issue in quality["issues"])
+
+
+def test_query_provenance_keeps_implicit_blank_coordinates():
+    book = Workbook(sheets=[Sheet(id="s", name="Sales", cells=[
+        Cell("A1", value={"type": "string", "value": "Name"}),
+        Cell("C1", value={"type": "string", "value": "Amount"}),
+        Cell("A2", value={"type": "string", "value": "Ada"}),
+        Cell("C2", value={"type": "number", "value": 12}),
+    ])])
+    result = query_range(book, sheet="Sales", reference="A1:C2")
+    assert result["values"] == [["Name", None, "Amount"], ["Ada", None, 12]]
+    assert result["provenance"][1] == [
+        {"sheet": "Sales", "cell": "A2"},
+        {"sheet": "Sales", "cell": "B2"},
+        {"sheet": "Sales", "cell": "C2"},
+    ]
+
+
+def test_validation_reports_correct_cells_after_blank_columns():
+    book = Workbook(sheets=[Sheet(id="s", name="Sales", cells=[
+        Cell("A1", value={"type": "string", "value": "Name"}),
+        Cell("C1", value={"type": "string", "value": "Amount"}),
+        Cell("A2", value={"type": "string", "value": "Ada"}),
+        Cell("C2", value={"type": "string", "value": "not-a-number"}),
+    ])])
+    result = validate_range(book, sheet="Sales", reference="A1:C2",
+                            rules={"Amount": {"type": "number"}})
+    assert result["issues"][0]["cell"] == "C2"
+
+
+def test_workflow_ranges_are_bounded_before_materialization():
+    book = sample()
+    with pytest.raises(ValueError, match="configured cell limit"):
+        query_range(book, sheet="Sales", reference="A1:XFD1048576")
+    with pytest.raises(ValueError, match="max_cells"):
+        query_range(book, sheet="Sales", reference="A1", max_cells=0)
+
+
+def test_validation_rules_are_checked_even_without_data_rows():
+    book = Workbook(sheets=[Sheet(id="s", name="Data", cells=[
+        Cell("A1", value={"type": "string", "value": "Amount"}),
+    ])])
+    with pytest.raises(ValueError, match="unsupported validation type"):
+        validate_range(book, sheet="Data", reference="A1:A1",
+                       rules={"Amount": {"type": "not-a-type"}})
