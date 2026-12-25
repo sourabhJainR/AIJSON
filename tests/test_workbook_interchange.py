@@ -18,7 +18,7 @@ def test_csv_streaming_and_formula_text_round_trip():
     assert not report.lossless
     output = StringIO()
     write_delimited_workbook(workbook, output)
-    assert output.getvalue() == "name,value\nAda,=1+2\n"
+    assert output.getvalue() == "name,value\nAda,'=1+2\n"
 
 
 def test_tsv_and_limits():
