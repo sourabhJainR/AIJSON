@@ -75,3 +75,49 @@ def test_formula_calculation_limits_reject_unbounded_work():
     with pytest.raises(ValueError, match="formula count"):
         calculate_sheet(sheet, max_formulas=0)
     assert calculate_sheet(sheet, max_range_cells=10)["A1"]["type"] == "error"
+
+
+def test_formula_error_predicates_and_ifna_are_lazy():
+    sheet = Sheet(id="s", name="Errors")
+    set_formula(sheet, "A1", "=ISERROR(1/0)")
+    set_formula(sheet, "A2", "=ISERR(NA())")
+    set_formula(sheet, "A3", "=ISNA(NA())")
+    set_formula(sheet, "A4", "=IFNA(NA(),42)")
+    set_formula(sheet, "A5", "=IFNA(7,WEBSERVICE(\"https://invalid.example\"))")
+    results = calculate_sheet(sheet)
+    assert results["A1"]["value"] is True
+    assert results["A2"]["value"] is False
+    assert results["A3"]["value"] is True
+    assert results["A4"]["value"] == 42
+    assert results["A5"]["value"] == 7
+
+
+def test_formula_copy_fill_handles_quoted_sheets_and_mixed_absolute_refs():
+    from aijson import translate_formula
+
+    assert translate_formula("='Sales Data'!$A1+B$2+$C$3", rows=1, columns=2) == (
+        "='Sales Data'!$A2+D$2+$C$3"
+    )
+
+
+def test_defined_name_dependencies_flow_into_impact_and_recalc_plan():
+    from aijson import formula_impact, plan_incremental_recalculation
+
+    workbook = Workbook(
+        sheets=[
+            Sheet(id="d", name="Data", cells=[
+                Cell("A1", value={"type": "number", "value": 10}),
+                Cell("A2", value={"type": "number", "value": 20}),
+                Cell("A3", value={"type": "number", "value": 30}),
+            ]),
+            Sheet(id="s", name="Summary", cells=[
+                Cell("A1", formula=Formula("=SUM(SalesRange)")),
+                Cell("A2", formula=Formula("=A1*2")),
+            ]),
+        ],
+        defined_names=[{"name": "SalesRange", "attr_text": "'Data'!$A$1:$A$3"}],
+    )
+    impact = formula_impact(workbook, ["Data!A2"])
+    assert impact["affected_formulas"] == ["Summary!A1", "Summary!A2"]
+    plan = plan_incremental_recalculation(workbook, ["Data!A2"])
+    assert plan["recalculate_in_order"] == ["Summary!A1", "Summary!A2"]
