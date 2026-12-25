@@ -303,7 +303,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                     "print_title_cols": ws.print_title_cols,
                 },
                 drawings=[
-                    {"kind": "chart", "chart_xml": ET.tostring(chart._write().to_tree(), encoding="unicode"),
+                    {"kind": "chart", "chart_xml": _xml_text(chart._write()),
                      "anchor_xml": _anchor_text(chart)}
                     for chart in ws._charts
                 ] + [
