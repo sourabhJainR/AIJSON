@@ -102,3 +102,25 @@ def test_schema_inference_and_quality_rules_are_offline_and_provenance_backed():
     assert quality["valid"] is False
     assert any(issue["code"] == "MAX" and issue["cell"] == "B5"
                for issue in quality["issues"])
+
+
+
+def test_query_provenance_preserves_blank_cell_positions():
+    book = Workbook(sheets=[Sheet(id="s", name="Sparse", cells=[
+        Cell("A1", value={"type": "string", "value": "left"}),
+        Cell("C1", value={"type": "string", "value": "right"}),
+    ])])
+    result = query_range(book, sheet="Sparse", reference="A1:C1")
+    assert result["values"] == [["left", None, "right"]]
+    assert result["provenance"] == [[
+        {"sheet": "Sparse", "cell": "A1"}, None,
+        {"sheet": "Sparse", "cell": "C1"},
+    ]]
+
+
+def test_query_rejects_ranges_that_exceed_cell_budget():
+    book = Workbook(sheets=[Sheet(id="s", name="Sparse")])
+    with pytest.raises(ValueError, match="exceeding max_cells"):
+        query_range(book, sheet="Sparse", reference="A1:XFD1048576", max_cells=1000)
+    with pytest.raises(ValueError, match="positive integer"):
+        query_range(book, sheet="Sparse", reference="A1", max_cells=True)
