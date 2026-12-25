@@ -95,7 +95,9 @@ def structured_reference_cells(
         candidates = []
         for table in sheet.tables:
             first_row, first_col, last_row, last_col = _range_bounds(table["ref"])
-            if first_row < row <= last_row:
+            header_count = int(table.get("header_row_count") or 1)
+            totals_count = int(table.get("totals_row_count") or 0)
+            if first_row + header_count <= row <= last_row - totals_count:
                 try:
                     col = _column_index(sheet, table, column_name, first_col, last_col)
                     candidates.append((table, col, first_row, first_row, last_row))
@@ -109,8 +111,8 @@ def structured_reference_cells(
     sheet, table = _table_for(workbook, table_name, current_sheet)
     first_row, first_col, last_row, last_col = _range_bounds(table["ref"])
     column = _column_index(sheet, table, column_name, first_col, last_col)
-    header_count = int(table.get("header_row_count", 1))
-    totals_count = int(table.get("totals_row_count", 0))
+    header_count = int(table.get("header_row_count") or 1)
+    totals_count = int(table.get("totals_row_count") or 0)
     data_start = first_row + header_count
     data_end = last_row - totals_count
     scope = (qualifier or "#Data").casefold().replace(" ", "")
