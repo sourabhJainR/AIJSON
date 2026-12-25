@@ -108,9 +108,7 @@ class _Parser:
                     self.expression(0, evaluate=evaluate)
                     failed = False
                 except FormulaError as exc:
-                    failed = (value != "ISNA" or str(exc) == "#N/A")
-                    if value == "ISNA" and not failed:
-                        raise
+                    failed = (str(exc) != "#N/A") if value == "ISERR" else (str(exc) == "#N/A") if value == "ISNA" else True
                 if self.take() != ("op", ")"):
                     raise FormulaError("missing closing parenthesis")
                 return failed if evaluate else None
