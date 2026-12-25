@@ -17,7 +17,7 @@ def validate_workbook_patch(patch: dict[str, Any]) -> None:
             raise ValueError(f"{key} must be lowercase SHA-256 hex")
     if not isinstance(patch.get("operations"), list):
         raise ValueError("patch.operations must be an array")
-    supported = {"add_sheet", "delete_sheet", "rename_sheet", "set_cell", "delete_cell", "set_sheet_property", "set_workbook_metadata"}
+    supported = {"add_sheet", "delete_sheet", "rename_sheet", "reorder_sheets", "set_cell", "delete_cell", "set_sheet_property", "set_workbook_metadata"}
     for operation in patch["operations"]:
         if not isinstance(operation, dict) or operation.get("op") not in supported:
             raise ValueError("unsupported workbook patch operation")
@@ -31,6 +31,12 @@ def validate_workbook_patch(patch: dict[str, Any]) -> None:
             raise ValueError("set_cell requires cell object")
         if operation["op"] == "add_sheet" and not isinstance(operation.get("sheet"), dict):
             raise ValueError("add_sheet requires sheet object")
+        if operation["op"] == "reorder_sheets":
+            before, after = operation.get("before"), operation.get("order")
+            if not isinstance(before, list) or not isinstance(after, list) or not all(isinstance(x, str) for x in before + after):
+                raise ValueError("reorder_sheets requires before and order arrays of sheet IDs")
+            if len(before) != len(set(before)) or len(after) != len(set(after)) or set(before) != set(after):
+                raise ValueError("reorder_sheets arrays must contain the same unique sheet IDs")
 
 
 def workbook_digest(workbook: Workbook) -> str:
@@ -44,6 +50,9 @@ def diff_workbooks(before: Workbook, after: Workbook) -> dict[str,Any]:
     a,b=before.to_dict()["workbook"],after.to_dict()["workbook"]
     old={s["id"]:s for s in a["sheets"]}; new={s["id"]:s for s in b["sheets"]}
     ops=[]
+    old_order=[s["id"] for s in a["sheets"]]; new_order=[s["id"] for s in b["sheets"]]
+    if old_order != new_order and set(old_order) == set(new_order):
+        ops.append({"op":"reorder_sheets","before":old_order,"order":new_order})
     for sid in sorted(set(old)|set(new)):
         x,y=old.get(sid),new.get(sid)
         if x is None: ops.append({"op":"add_sheet","sheet":deepcopy(y)}); continue
@@ -85,6 +94,11 @@ def apply_workbook_patch(workbook: Workbook, patch: dict[str,Any], *, verify_tar
             s=sheet_by_id(op["sheet_id"])
             if s["name"]!=op["from"]: raise PatchConflict("sheet rename precondition failed")
             s["name"]=op["to"]
+        elif kind=="reorder_sheets":
+            current=[s["id"] for s in sheets]
+            if current!=op["before"]: raise PatchConflict("worksheet order precondition failed")
+            by_id={s["id"]:s for s in sheets}
+            sheets[:]=[by_id[sid] for sid in op["order"]]
         elif kind in {"set_cell","delete_cell"}:
             s=sheet_by_id(op["sheet_id"]); current=_cells(s).get(op["address"])
             if current!=op.get("before"): raise PatchConflict(f"cell precondition failed: {s['name']}!{op['address']}")
