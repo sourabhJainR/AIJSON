@@ -167,7 +167,9 @@ def _validation_dict(validation: Any) -> dict[str, Any]:
 
 
 def from_xlsx(source: str | Path, *, preserve_package: bool = True,
-              keep_vba: bool = False, max_cells: int = 5_000_000) -> tuple[Workbook, ConversionReport]:
+              keep_vba: bool = False, max_cells: int = 5_000_000,
+              max_styles: int = 100_000, max_validations: int = 100_000,
+              max_conditional_rules: int = 100_000, max_drawings: int = 10_000) -> tuple[Workbook, ConversionReport]:
     """Read all worksheets and common workbook features from an XLSX/XLSM file."""
     openpyxl, _ = _load_openpyxl()
     _check_package(source)
@@ -180,6 +182,20 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                                   keep_links=False, rich_text=True, **load_kwargs)
     report = ConversionReport("xlsx", "aijson-workbook")
     try:
+        if max_styles < 1 or len(book._cell_styles) > max_styles:
+            raise ValueError("XLSX style table exceeds configured limit")
+        validation_count = sum(len(ws.data_validations.dataValidation) for ws in book.worksheets)
+        conditional_count = sum(
+            sum(len(rules) for rules in ws.conditional_formatting._cf_rules.values())
+            for ws in book.worksheets
+        )
+        drawing_count = sum(len(ws._charts) + len(ws._images) for ws in book.worksheets)
+        if validation_count > max_validations:
+            raise ValueError("XLSX data validation count exceeds configured limit")
+        if conditional_count > max_conditional_rules:
+            raise ValueError("XLSX conditional formatting count exceeds configured limit")
+        if drawing_count > max_drawings:
+            raise ValueError("XLSX drawing count exceeds configured limit")
         styles = {str(index): list(style) for index, style in enumerate(book._cell_styles)}
         sheets: list[Sheet] = []
         for index, ws in enumerate(book.worksheets):
