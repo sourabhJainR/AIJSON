@@ -121,3 +121,39 @@ def test_defined_name_dependencies_flow_into_impact_and_recalc_plan():
     assert impact["affected_formulas"] == ["Summary!A1", "Summary!A2"]
     plan = plan_incremental_recalculation(workbook, ["Data!A2"])
     assert plan["recalculate_in_order"] == ["Summary!A1", "Summary!A2"]
+
+
+def test_formula_ifs_switch_choose_and_xlookup():
+    sheet = Sheet(id="s", name="Functions")
+    set_value(sheet, "A1", "A")
+    set_value(sheet, "A2", "B")
+    set_value(sheet, "A3", "C")
+    set_value(sheet, "B1", 10)
+    set_value(sheet, "B2", 20)
+    set_value(sheet, "B3", 30)
+    set_formula(sheet, "D1", '=IFS(B1>20,"high",B1>5,"mid",TRUE,"low")')
+    set_formula(sheet, "D2", '=SWITCH(A2,"A",1,"B",2,0)')
+    set_formula(sheet, "D3", '=CHOOSE(2,"first","second","third")')
+    set_formula(sheet, "D4", '=XLOOKUP("B",A1:A3,B1:B3)')
+    set_formula(sheet, "D5", '=XLOOKUP("Z",A1:A3,B1:B3,"missing")')
+    results = calculate_sheet(sheet)
+    assert results["D1"]["value"] == "mid"
+    assert results["D2"]["value"] == 2
+    assert results["D3"]["value"] == "second"
+    assert results["D4"]["value"] == 20
+    assert results["D5"]["value"] == "missing"
+
+
+def test_formula_xlookup_wildcard_and_approximate_match():
+    sheet = Sheet(id="s", name="Lookup")
+    set_value(sheet, "A1", "Apple")
+    set_value(sheet, "A2", "Apricot")
+    set_value(sheet, "A3", "Banana")
+    set_value(sheet, "B1", 1)
+    set_value(sheet, "B2", 2)
+    set_value(sheet, "B3", 3)
+    set_formula(sheet, "D1", '=XLOOKUP("Ap*",A1:A3,B1:B3,,2)')
+    set_formula(sheet, "D2", '=XLOOKUP("Aardvark",A1:A3,B1:B3,"none",-1)')
+    results = calculate_sheet(sheet)
+    assert results["D1"]["value"] == 1
+    assert results["D2"]["value"] == "none"
