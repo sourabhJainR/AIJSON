@@ -58,6 +58,13 @@ def read_delimited_workbook(source: str | Path | TextIO, *, delimiter: str = ","
                 _set_text(sheet, column, rows, value)
     report = ConversionReport("tsv" if delimiter == "\t" else "csv", "aijson-workbook")
     report.preserved.extend(["cell text", "row and column order"])
+    if safe:
+        report.preserved.append("formula-leading text exported as inert text")
+    else:
+        report.unsupported.append(ConversionIssue(
+            "CSV_FORMULA_INJECTION_RISK",
+            "safe=False permits formula-leading content to be interpreted by spreadsheet applications.",
+            source_feature="spreadsheet formula injection"))
     report.unsupported.extend([
         ConversionIssue("DELIMITED_NO_TYPES", "CSV/TSV do not carry cell types; values were retained as text.",
                         source_feature="typed values"),
@@ -75,11 +82,23 @@ def _set_text(sheet: Sheet, column: int, row: int, value: str) -> None:
     set_value(sheet, f"{letters}{row}", value, value_type="string")
 
 
+def _neutralize_spreadsheet_formula(value: str) -> str:
+    """Prefix spreadsheet formula initiators so CSV consumers treat text as text."""
+    probe=value.lstrip(" 	\r\n")
+    if probe and probe[0] in "=+-@\t\r":
+        return "'" + value
+    return value
+
+
 def write_delimited_workbook(workbook: Workbook, target: str | Path | TextIO, *,
                              sheet: str | int = 0, delimiter: str = ",",
                              encoding: str = "utf-8", strict: bool = False,
-                             max_cells: int = 5_000_000) -> ConversionReport:
-    """Write one worksheet as CSV/TSV; reject lossy output when strict is set."""
+                             max_cells: int = 5_000_000,
+                             safe: bool = True) -> ConversionReport:
+    """Write one worksheet as CSV/TSV; neutralize spreadsheet formulas by default.
+
+    Set safe=False only when the destination is trusted and active formulas are intended.
+    """
     if len(delimiter) != 1:
         raise ValueError("delimiter must be exactly one character")
     selected = workbook.sheets[sheet] if isinstance(sheet, int) else next(
@@ -96,10 +115,14 @@ def write_delimited_workbook(workbook: Workbook, target: str | Path | TextIO, *,
         for char in match.group(1):
             col = col * 26 + ord(char) - 64
         row = int(match.group(2))
-        if cell.formula:
+        is_formula = bool(cell.formula)
+        is_text = bool(cell.value and cell.value.get("type") == "string")
+        if is_formula:
             value = cell.formula.expression
         else:
             value = "" if not cell.value else str(cell.value.get("value", ""))
+        if safe and (is_formula or is_text):
+            value = _neutralize_spreadsheet_formula(value)
         coords[(row, col)] = value
         max_row, max_col = max(max_row, row), max(max_col, col)
     if max_row * max_col > max_cells:
@@ -182,6 +205,8 @@ def read_html_tables(source: str | Path | TextIO, *, encoding: str = "utf-8",
         html = Path(source).read_text(encoding=encoding)
     if not isinstance(html, str):
         raise TypeError("HTML source must be text")
+    if len(html.encode("utf-8")) > max_bytes:
+        raise ValueError("HTML input exceeds configured byte limit")
     parser = _TableParser(max_tables=max_tables, max_rows=max_rows, max_cells=max_cells)
     parser.feed(html)
     parser.close()
@@ -202,7 +227,8 @@ def read_html_tables(source: str | Path | TextIO, *, encoding: str = "utf-8",
 
 
 def write_html_table(workbook: Workbook, target: str | Path | TextIO, *,
-                     sheet: str | int = 0, encoding: str = "utf-8") -> ConversionReport:
+                     sheet: str | int = 0, encoding: str = "utf-8",
+                     max_cells: int = 1_000_000) -> ConversionReport:
     """Export one worksheet as escaped, inert HTML table markup."""
     import html
     selected = workbook.sheets[sheet] if isinstance(sheet, int) else next(
@@ -223,6 +249,8 @@ def write_html_table(workbook: Workbook, target: str | Path | TextIO, *,
             "" if not cell.value else str(cell.value.get("value", "")))
         coords[(row, col)] = value
         max_row, max_col = max(max_row, row), max(max_col, col)
+    if max_row * max_col > max_cells:
+        raise ValueError("selected worksheet exceeds configured HTML export cell limit")
     parts = ["<table>"]
     for row in range(1, max_row + 1):
         parts.append("<tr>")
