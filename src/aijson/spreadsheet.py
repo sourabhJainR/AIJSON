@@ -25,14 +25,17 @@ def formula_dependencies(formulas: dict[str, str]) -> dict[str, list[str]]:
 
 def capture_layout(ws: Any, *, header_row: int, headers: list[str]) -> dict[str, Any]:
     """Capture only non-default worksheet properties, retaining original coordinates."""
+    data_rows = [row for row in range(header_row + 1, ws.max_row + 1)
+                 if any(ws.cell(row, col).value is not None
+                        for col in range(1, max(ws.max_column, 1) + 1))]
     layout: dict[str, Any] = {
         "title": ws.title,
         "header_row": header_row,
         "headers": headers,
-        "record_rows": {str(row): row for row in range(header_row + 1, ws.max_row + 1)
-                        if any(ws.cell(row, col).value is not None
-                               for col in range(1, max(ws.max_column, 1) + 1))},
     }
+    # The common contiguous case needs no row-index map at all.
+    if data_rows and data_rows != list(range(header_row + 1, header_row + 1 + len(data_rows))):
+        layout["record_rows"] = {str(row): row for row in data_rows}
     rows = {}
     for index, dim in ws.row_dimensions.items():
         item = {}
