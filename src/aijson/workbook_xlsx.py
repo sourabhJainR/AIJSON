@@ -571,5 +571,8 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
         report.preserved.append("no unmodeled OOXML package parts detected at import")
     if strict and not report.lossless:
         raise ValueError("strict XLSX export would lose unsupported features")
+    if strict and (report.unsupported or report.warnings):
+        details = [issue.code for issue in report.unsupported + report.warnings]
+        raise ValueError("strict XLSX export found lossy or unsupported features: " + ", ".join(details))
     book.save(target)
     return report
