@@ -12,7 +12,7 @@ from typing import Any
 from .formula_intelligence import analyze_formula
 from .workbook import Cell, Workbook
 from .workbook_changes import apply_workbook_patch, diff_workbooks, invert_workbook_patch, workbook_digest
-from .workbook_ops import get_cell, iter_range, set_formula, set_value
+from .workbook_ops import _parse_range, get_cell, iter_range, set_formula, set_value
 
 
 def _sheet(workbook: Workbook, name: str):
@@ -32,8 +32,16 @@ def _value(cell):
 
 
 def query_range(workbook: Workbook, *, sheet: str, reference: str,
-                include_formulas: bool = True) -> dict[str, Any]:
-    """Return a rectangular query result with cell-level sheet/range provenance."""
+                include_formulas: bool = True, max_cells: int = 100_000) -> dict[str, Any]:
+    """Return a bounded rectangular query with position-aligned cell provenance."""
+    if isinstance(max_cells, bool) or not isinstance(max_cells, int) or max_cells < 1:
+        raise ValueError("max_cells must be a positive integer")
+    r1, c1, r2, c2 = _parse_range(reference)
+    cell_count = (r2 - r1 + 1) * (c2 - c1 + 1)
+    if cell_count > max_cells:
+        raise ValueError(
+            f"query range contains {cell_count} cells, exceeding max_cells={max_cells}"
+        )
     selected = _sheet(workbook, sheet)
     rows = []
     provenance = []
@@ -42,8 +50,9 @@ def query_range(workbook: Workbook, *, sheet: str, reference: str,
         for cell in row:
             values.append(cell.formula.expression if include_formulas and cell and cell.formula
                           else _value(cell))
-            if cell is not None:
-                row_sources.append({"sheet": selected.name, "cell": cell.address})
+            row_sources.append(
+                {"sheet": selected.name, "cell": cell.address} if cell is not None else None
+            )
         rows.append(values)
         provenance.append(row_sources)
     return {"values": rows, "provenance": provenance,
