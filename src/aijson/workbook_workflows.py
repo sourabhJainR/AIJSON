@@ -10,7 +10,7 @@ from statistics import median
 from typing import Any
 
 from .formula_intelligence import analyze_formula
-from .workbook import Workbook
+from .workbook import Cell, Workbook
 from .workbook_changes import apply_workbook_patch, diff_workbooks, workbook_digest
 from .workbook_ops import get_cell, iter_range, set_formula, set_value
 
@@ -93,7 +93,7 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
     candidate = Workbook.from_dict(deepcopy(workbook.to_dict()))
     if len(operations) > 100:
         raise ValueError("a workbook transform preview may contain at most 100 operations")
-    allowed = {"set_value", "set_formula", "set_style", "set_hyperlink", "set_comment", "set_sheet_property", "rename_sheet"}
+    allowed = {"set_value", "set_formula", "set_style", "set_hyperlink", "set_comment", "set_rich_text", "set_sheet_property", "rename_sheet"}
     for operation in operations:
         if not isinstance(operation, dict) or operation.get("op") not in allowed:
             raise ValueError("unsupported workbook transformation operation")
@@ -113,13 +113,16 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
                 raise ValueError("set_formula requires op, sheet, address and expression")
             selected = _sheet(candidate, operation["sheet"])
             set_formula(selected, operation["address"], operation["expression"])
-        elif kind in {"set_style", "set_hyperlink", "set_comment"}:
+        elif kind in {"set_style", "set_hyperlink", "set_comment", "set_rich_text"}:
             if set(operation) != {"op", "sheet", "address", "value"}:
                 raise ValueError(f"{kind} requires op, sheet, address and value")
             selected = _sheet(candidate, operation["sheet"])
             cell = get_cell(selected, operation["address"])
             if cell is None:
-                cell = set_value(selected, operation["address"], None)
+                if kind == "set_style" and operation["value"] is None:
+                    continue
+                cell = Cell(operation["address"], value={"type": "blank", "value": None})
+                selected.cells.append(cell)
             if kind == "set_style":
                 style_id = operation["value"]
                 if style_id is not None and str(style_id) not in candidate.styles:
@@ -130,11 +133,16 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
                 if value is not None and (not isinstance(value, dict) or not isinstance(value.get("target"), str)):
                     raise ValueError("hyperlink value must be null or an object with a target")
                 cell.hyperlink = deepcopy(value)
-            else:
+            elif kind == "set_comment":
                 value = operation["value"]
                 if value is not None and (not isinstance(value, dict) or not isinstance(value.get("text"), str)):
                     raise ValueError("comment value must be null or an object with text")
                 cell.comment = deepcopy(value)
+            else:
+                value = operation["value"]
+                if not isinstance(value, list) or any(not isinstance(run, dict) or not isinstance(run.get("text"), str) for run in value):
+                    raise ValueError("rich_text value must be a list of text runs")
+                cell.rich_text = deepcopy(value)
         else:
             if set(operation) != {"op", "sheet", "property", "value"}:
                 raise ValueError("set_sheet_property requires op, sheet, property and value")
