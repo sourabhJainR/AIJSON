@@ -145,7 +145,7 @@ def explain_formula(expression: str) -> dict[str, Any]:
     analysis = analyze_formula(expression)
     return {
         "expression": expression, "functions": analysis.get("functions", []),
-        "references": analysis.get("references", []),
+        "named_references": analysis.get("named_references", []),
         "volatile": analysis.get("volatile", []),
         "external_references": analysis.get("external_references", []),
         "structured_references": analysis.get("structured_references", []),
