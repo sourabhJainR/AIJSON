@@ -67,12 +67,12 @@ def test_workbook_calculation_supports_quoted_cross_sheet_references_and_ranges(
     book = Workbook(sheets=[
         Sheet(id="assumptions", name="Assumptions", cells=[
             Cell("A1", value={"type": "number", "value": 20}),
-            __import__("aijson").Cell("A2", value={"type": "number", "value": 22}),
+            Cell("A2", value={"type": "number", "value": 22}),
         ]),
         Sheet(id="forecast", name="Forecast", cells=[
-            __import__("aijson").Cell("B1", formula=Formula("='Assumptions'!A1*2")),
-            __import__("aijson").Cell("B2", formula=__import__("aijson").Formula("=SUM('Assumptions'!A1:A2)")),
-            __import__("aijson").Cell("B3", formula=__import__("aijson").Formula("=IF(B1>30,'Assumptions'!A2,0)")),
+            Cell("B1", formula=Formula("='Assumptions'!A1*2")),
+            Cell("B2", formula=Formula("=SUM('Assumptions'!A1:A2)")),
+            Cell("B3", formula=Formula("=IF(B1>30,'Assumptions'!A2,0)")),
         ]),
     ])
     results = calculate_workbook(book)
