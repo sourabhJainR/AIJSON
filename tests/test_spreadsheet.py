@@ -103,3 +103,27 @@ def test_hidden_single_sheet_export_remains_valid(tmp_path):
     restored = openpyxl.load_workbook(target)
     assert restored.active.sheet_state == "visible"
     restored.close()
+
+
+
+@pytest.mark.parametrize("state", ["hidden", "veryHidden"])
+def test_selected_hidden_sheet_exports_as_visible_sole_sheet(tmp_path, state):
+    source = tmp_path / f"{state}.xlsx"
+    target = tmp_path / f"{state}-roundtrip.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Source"
+    ws["A1"] = "value"
+    ws.sheet_state = state
+    wb.save(source)
+    wb.close()
+
+    document = from_xlsx(source, sheet="Source")
+    assert document.metadata["spreadsheet"]["sheets"]["Source"]["state"] == state
+    to_xlsx(document, target)
+
+    restored = openpyxl.load_workbook(target)
+    assert len(restored.worksheets) == 1
+    assert restored.active.sheet_state == "visible"
+    assert restored.active["A1"].value == "value"
+    restored.close()
