@@ -170,6 +170,8 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
     return {
         "kind": "workbook_transform_preview", "base_digest": patch["base_digest"],
         "target_digest": patch["target_digest"], "patch": patch,
+        "undo_patch": invert_workbook_patch(workbook, patch),
+        "provenance": {"base_digest": patch["base_digest"], "target_digest": patch["target_digest"]},
         "changes": changes, "change_count": len(changes), "requires_approval": True,
     }
 
