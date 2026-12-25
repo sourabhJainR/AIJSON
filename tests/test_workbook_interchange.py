@@ -50,3 +50,12 @@ def test_delimited_export_strict_mode_rejects_loss():
     ])])
     with pytest.raises(ValueError):
         write_delimited_workbook(workbook, StringIO(), strict=True)
+
+
+def test_html_suppresses_active_content_and_enforces_size_limits():
+    with pytest.raises(ValueError, match="byte limit"):
+        read_html_tables(StringIO("<table></table>"), max_bytes=4)
+    books, _ = read_html_tables(StringIO(
+        "<table><tr><td>safe<script>secret()</script>text</td></tr></table>"
+    ))
+    assert books[0].sheets[0].cells[0].value["value"] == "safetext"
