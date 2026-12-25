@@ -55,7 +55,7 @@ def build_presentation_book(path):
 def test_xlsx_round_trips_presentation_and_chart_definitions(tmp_path):
     source, output = tmp_path / "presentation.xlsx", tmp_path / "roundtrip.xlsx"
     build_presentation_book(source)
-    model, report = read_workbook_xlsx(source, preserve_package=False)
+    model, _ = read_workbook_xlsx(source, preserve_package=False)
     sheet = model.sheets[0]
     assert sheet.conditional_formats
     assert sheet.protection["sheet"] is True
