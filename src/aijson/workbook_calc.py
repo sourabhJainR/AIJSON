@@ -5,11 +5,10 @@ It never accesses files, networks, Python attributes or arbitrary callables.
 """
 from __future__ import annotations
 
-import math
 import re
 from typing import Any
 
-from .workbook import Cell, Sheet, _CELL_ADDRESS, _address_sort_key
+from .workbook import Sheet, _CELL_ADDRESS, _address_sort_key
 
 _TOKEN = re.compile(
     r'\s*(?:(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|("(?:[^"]|"")*")|'
@@ -227,7 +226,10 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
         if cell is None:
             return None
         if cell.formula is not None:
-            return calculate(reference)
+            calculated = calculate(reference)
+            if calculated.get("type") == "error":
+                raise FormulaError(str(calculated.get("value")))
+            return calculated.get("value")
         return cell.value.get("value") if cell.value else None
 
     def calculate(address: str) -> dict[str, Any]:
