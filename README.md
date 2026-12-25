@@ -103,7 +103,7 @@ Formula lineage resolves local and cross-sheet A1 references, quoted sheet names
 ## Workbook intelligence and interoperability
 
 - **Semantic patches:** deterministic cell-level diffs, SHA-256 revision digests, stale-base rejection, per-operation preconditions and inverse patches for undo.
-- **Formula intelligence:** lexical tokens, volatile/external-reference flags, copy/fill translation respecting absolute references, dependency impact and cycle reporting. Analysis does not evaluate formulas.
+- **Formula intelligence:** lexical tokens, named-range recognition/resolution for supported A1 targets, structured/external-reference flags, volatile-function detection, copy/fill translation respecting absolute references, transitive impact and dependency-ordered incremental recalculation plans. Planning does not execute formulas.
 - **ODS:** optional scalar workbook adapter (`pip install aijson[ods]`) with explicit loss reporting.
 - **Google Sheets:** pure mapping to/from Sheets v4 resource JSON. The host application supplies OAuth, permissions and API transport; this library does not upload or create remote spreadsheets.
 - **Benchmarks:** `python -m benchmarks.workbook_benchmark --rows 1000 --columns 12` measures bytes, tokenizer-specific token counts, parse time and representation fidelity. It does not claim model answer accuracy.

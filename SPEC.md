@@ -146,7 +146,7 @@ A `workbook_patch` contains SHA-256 base and target digests plus deterministic o
 
 ## 15 Formula intelligence
 
-Formula source remains canonical and inert. Implementations MAY expose lexical tokens, function inventories, volatile-function warnings, external/structured-reference flags, copy/fill translation and transitive dependency impact. Translation MUST preserve absolute row/column markers and MUST NOT alter string literals. Lexical analysis is advisory, not a complete Excel grammar or calculation engine.
+Formula source remains canonical and inert. Implementations MAY expose lexical tokens, function inventories, volatile-function warnings, named-range recognition and supported A1 target resolution, external/structured-reference flags, copy/fill translation, transitive dependency impact and dependency-ordered incremental recalculation plans. Translation MUST preserve absolute row/column markers and MUST NOT alter string literals. Lexical analysis is advisory, not a complete Excel grammar or calculation engine.
 
 ## 16 Interchange and benchmark protocol
 

@@ -88,7 +88,7 @@ AIJSON should not claim to replace the Excel desktop application. It should aim 
 ## Delivered in workbook-intelligence-interchange
 
 - Conflict-aware sparse workbook patches with base/target digests and inverse patches.
-- Formula tokenization, volatility and external-reference flags, fill translation and transitive impact.
+- Formula tokenization, named-range recognition and supported A1 target resolution, structured/external-reference flags, volatility detection, fill translation, transitive impact and incremental recalculation planning.
 - ODS scalar-cell adapter and Google Sheets v4 resource JSON mapping.
 - Reproducible JSON/context/NDJSON/optional TOON size and parse benchmark plus labelled semantic task fixtures.
 

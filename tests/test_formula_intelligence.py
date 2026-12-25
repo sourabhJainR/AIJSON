@@ -16,3 +16,21 @@ def test_impact_tracks_transitive_dependents():
         Cell("A1",value={"type":"number","value":2}),Cell("B1",formula=Formula("=A1+1")),Cell("C1",formula=Formula("=B1+1"))
     ])])
     assert formula_impact(book,["Data!A1"])["affected_formulas"]==["Data!B1","Data!C1"]
+
+def test_named_range_dependencies_and_incremental_recalc_plan():
+    book=Workbook(id="names",defined_names=[{"name":"InputValue","attr_text":"'Data'!$A$1"}],sheets=[
+        Sheet(id="s",name="Data",cells=[
+            Cell("A1",value={"type":"number","value":4}),
+            Cell("B1",formula=Formula("=InputValue*3")),
+            Cell("C1",formula=Formula("=B1+1")),
+        ])
+    ])
+    impact=formula_impact(book,["Data!A1"])
+    assert impact["affected_formulas"]==["Data!B1","Data!C1"]
+    from aijson import plan_incremental_recalculation
+    plan=plan_incremental_recalculation(book,["Data!A1"])
+    assert plan["recalculate_in_order"]==["Data!B1","Data!C1"]
+
+def test_structured_references_are_reported_separately():
+    report=analyze_formula("=SUM(Sales[Net Amount])")
+    assert report["structured_references"]==["Sales[Net Amount]"]
