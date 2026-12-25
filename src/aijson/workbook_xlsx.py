@@ -203,8 +203,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                 tables=[{"name": table.name, "display_name": table.displayName,
                          "ref": table.ref, "style": table.tableStyleInfo.name
                          if table.tableStyleInfo else None,
-                         "style_info": _serialisable_values(table.tableStyleInfo)
-                         if table.tableStyleInfo else {}}
+                         "table_xml": _xml_text(table)}
                         for table in ws.tables.values()],
                 validations=[_validation_dict(item) for item in ws.data_validations.dataValidation],
                 conditional_formats=[
@@ -243,10 +242,17 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                          "full_calc_on_load": getattr(book.calculation, "fullCalcOnLoad", None),
                          "force_full_calc": getattr(book.calculation, "forceFullCalc", None)},
             styles=styles,
-            style_components={"differential_styles": [
-                ET.tostring(item.to_tree(), encoding="unicode")
-                for item in book._differential_styles.styles
-            ]},
+            style_components={
+                "fonts": [_xml_text(item) for item in book._fonts],
+                "fills": [_xml_text(item) for item in book._fills],
+                "borders": [_xml_text(item) for item in book._borders],
+                "alignments": [_xml_text(item) for item in book._alignments],
+                "protections": [_xml_text(item) for item in book._protections],
+                "number_formats": list(book._number_formats),
+                "differential_styles": [
+                    _xml_text(item) for item in book._differential_styles.styles
+                ],
+            },
             defined_names=[{"name": item.name, "attr_text": item.attr_text,
                              "local_sheet_id": item.localSheetId}
                             for item in book.defined_names.values()],
@@ -317,6 +323,36 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
     for key, value in workbook.properties.items():
         if hasattr(book.properties, key) and value is not None:
             setattr(book.properties, key, value)
+    components = workbook.style_components
+    if components:
+        from openpyxl.utils.indexed_list import IndexedList
+        from openpyxl.styles import Font, PatternFill, Border, Alignment, Protection
+        component_types = {
+            "fonts": Font, "fills": PatternFill, "borders": Border,
+            "alignments": Alignment, "protections": Protection,
+        }
+        for key, component_type in component_types.items():
+            if components.get(key):
+                try:
+                    setattr(book, "_" + key, IndexedList([
+                        component_type.from_tree(ET.fromstring(item))
+                        for item in components[key]
+                    ]))
+                except (TypeError, ValueError, ET.ParseError) as exc:
+                    report.warnings.append(ConversionIssue("STYLE_COMPONENT_NOT_RESTORED",
+                        f"Could not restore {key}: {exc}", source_feature=key))
+        if components.get("number_formats"):
+            book._number_formats = IndexedList(components["number_formats"])
+        if components.get("differential_styles"):
+            from openpyxl.styles.differential import DifferentialStyle
+            try:
+                book._differential_styles.styles = [
+                    DifferentialStyle.from_tree(ET.fromstring(item))
+                    for item in components["differential_styles"]
+                ]
+            except (TypeError, ValueError, ET.ParseError) as exc:
+                report.warnings.append(ConversionIssue("DIFFERENTIAL_STYLES_NOT_RESTORED",
+                    str(exc), source_feature="conditional formatting styles"))
     for style_key, style_values in workbook.styles.items():
         try:
             while len(book._cell_styles) <= int(style_key):
@@ -394,6 +430,9 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
         for table in sheet.tables:
             try:
                 from openpyxl.worksheet.table import Table, TableStyleInfo
+                if table.get("table_xml"):
+                    ws.add_table(Table.from_tree(ET.fromstring(table["table_xml"])))
+                    continue
                 name = table.get("display_name") or table.get("name")
                 obj = Table(displayName=name, ref=table["ref"])
                 if table.get("style"):
