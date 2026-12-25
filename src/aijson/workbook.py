@@ -82,7 +82,7 @@ class Cell:
                 self.formula = Formula.from_dict(self.formula)
             else:
                 raise TypeError("cell.formula must be a Formula")
-        if self.value is None and self.formula is None and not self.extensions:
+        if self.value is None and self.formula is None and not self.extensions and not self.rich_text and self.style_id is None and self.hyperlink is None and self.comment is None:
             raise ValueError("empty cells must be omitted from sparse worksheets")
         if not isinstance(self.extensions, dict) or not isinstance(self.rich_text, list):
             raise TypeError("cell extensions must be an object and rich_text must be a list")
@@ -131,7 +131,6 @@ class Sheet:
     extensions: dict[str, Any] = field(default_factory=dict)
     protection: dict[str, Any] = field(default_factory=dict)
     print_settings: dict[str, Any] = field(default_factory=dict)
-    conditional_formats: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.id or not isinstance(self.id, str):
