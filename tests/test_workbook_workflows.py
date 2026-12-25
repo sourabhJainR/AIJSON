@@ -18,7 +18,13 @@ def sample():
         Cell("B4", value={"type": "number", "value": 11}),
         Cell("A5", value={"type": "string", "value": "South"}),
         Cell("B5", value={"type": "number", "value": 1000}),
-        Cell("A6", value={"type": "string", "value": "Central"}),\n        Cell("B6", value={"type": "number", "value": 13}),\n        Cell("A7", value={"type": "string", "value": "Coastal"}),\n        Cell("B7", value={"type": "number", "value": 14}),\n        Cell("A8", value={"type": "string", "value": "Metro"}),\n        Cell("B8", value={"type": "number", "value": 15}),\n        Cell("C2", formula=Formula("=B2*2")),
+        Cell("A6", value={"type": "string", "value": "Central"}),
+        Cell("B6", value={"type": "number", "value": 13}),
+        Cell("A7", value={"type": "string", "value": "Coastal"}),
+        Cell("B7", value={"type": "number", "value": 14}),
+        Cell("A8", value={"type": "string", "value": "Metro"}),
+        Cell("B8", value={"type": "number", "value": 15}),
+        Cell("C2", formula=Formula("=B2*2")),
     ])])
 
 
@@ -55,3 +61,27 @@ def test_formula_explanation_is_lexical_only():
     result = explain_formula("=TODAY()+A1")
     assert result["volatile"] == ["TODAY"]
     assert result["calculation"] == "not_performed"
+
+
+def test_presentation_transform_is_previewed_and_applied_only_after_approval():
+    book = sample()
+    book.styles["4"] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+    preview = preview_transform(book, [
+        {"op": "set_style", "sheet": "Sales", "address": "B2", "value": "4"},
+        {"op": "set_hyperlink", "sheet": "Sales", "address": "A2",
+         "value": {"target": "https://example.com"}},
+        {"op": "set_comment", "sheet": "Sales", "address": "A2",
+         "value": {"text": "Reviewed", "author": "QA"}},
+        {"op": "set_sheet_property", "sheet": "Sales", "property": "print_settings",
+         "value": {"page_setup": {"orientation": "landscape"}}},
+    ])
+    assert preview["change_count"] == 4
+    assert preview["requires_approval"] is True
+    updated = approve_transform(book, preview, approved=True)
+    styled = next(cell for cell in updated.sheets[0].cells if cell.address == "B2")
+    annotated = next(cell for cell in updated.sheets[0].cells if cell.address == "A2")
+    assert styled.style_id == "4"
+    assert annotated.hyperlink["target"] == "https://example.com"
+    assert annotated.comment["text"] == "Reviewed"
+    assert updated.sheets[0].print_settings["page_setup"]["orientation"] == "landscape"
+    assert next(cell for cell in book.sheets[0].cells if cell.address == "B2").style_id is None
