@@ -20,6 +20,7 @@ def tokenize_formula(expression: str) -> list[dict[str,str]]:
         elif token.startswith("'"): kind="quoted_sheet_or_name"
         elif re.fullmatch(r"(?:[A-Za-z_][A-Za-z0-9_.]*!)?\$?[A-Z]{1,3}\$?[1-9][0-9]*",token,re.I): kind="cell_reference"
         elif token.startswith("["): kind="external_or_structured_reference"
+        elif re.fullmatch(r"(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?",token): kind="numeric_literal"
         elif upper in _VOLATILE: kind="volatile_function"
         elif re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*",token,re.I): kind="identifier_or_function"
         elif token.isspace(): kind="whitespace"
