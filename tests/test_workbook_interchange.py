@@ -61,7 +61,7 @@ def test_csv_formula_injection_is_neutralized_by_default():
     ])])
     output = StringIO()
     write_delimited_workbook(workbook, output)
-    assert output.getvalue() == "'=HYPERLINK(\"https://evil.example\")\n'  @SUM(1,2)\n-42\n'=1+2\n"
+    assert output.getvalue() == "'=HYPERLINK(\"https://evil.example\")\n\"'  @SUM(1,2)\"\n-42\n'=1+2\n"
     unsafe = StringIO()
     report = write_delimited_workbook(workbook, unsafe, safe=False)
     assert "=1+2" in unsafe.getvalue()
