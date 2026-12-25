@@ -60,3 +60,5 @@ __all__ += [
     "write_html_table", "read_workbook_xls", "write_workbook_xls", "query_range",
     "profile_range", "preview_transform", "approve_transform", "explain_formula",
 ]
+
+__all__ += ["infer_schema", "validate_range", "WorkbookProvider", "GoogleSheetsConnector", "propose_workbook_action"]
