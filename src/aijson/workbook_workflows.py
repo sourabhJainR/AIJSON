@@ -1,0 +1,153 @@
+"""Deterministic, auditable workbook query, profiling and transformation workflows.
+
+These operations work offline and do not require an LLM. Proposed edits are inert
+patches; applying them requires an explicit approval flag and a matching base digest.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from statistics import median
+from typing import Any
+
+from .formula_intelligence import analyze_formula
+from .workbook import Workbook
+from .workbook_changes import apply_workbook_patch, diff_workbooks, workbook_digest
+from .workbook_ops import get_cell, iter_range, set_formula, set_value
+
+
+def _sheet(workbook: Workbook, name: str):
+    selected = next((item for item in workbook.sheets if item.name == name), None)
+    if selected is None:
+        raise KeyError(f"worksheet not found: {name}")
+    return selected
+
+
+def _value(cell):
+    if cell is None:
+        return None
+    if cell.formula is not None:
+        cached = cell.formula.cached_value
+        return cached.get("value") if cached else None
+    return cell.value.get("value") if cell.value else None
+
+
+def query_range(workbook: Workbook, *, sheet: str, reference: str,
+                include_formulas: bool = True) -> dict[str, Any]:
+    """Return a rectangular query result with cell-level sheet/range provenance."""
+    selected = _sheet(workbook, sheet)
+    rows = []
+    provenance = []
+    for row in iter_range(selected, reference):
+        values, row_sources = [], []
+        for cell in row:
+            values.append(cell.formula.expression if include_formulas and cell and cell.formula
+                          else _value(cell))
+            if cell is not None:
+                row_sources.append({"sheet": selected.name, "cell": cell.address})
+        rows.append(values)
+        provenance.append(row_sources)
+    return {"values": rows, "provenance": provenance,
+            "source": {"sheet": selected.name, "range": reference},
+            "workbook_digest": workbook_digest(workbook)}
+
+
+def profile_range(workbook: Workbook, *, sheet: str, reference: str) -> dict[str, Any]:
+    """Profile a range and flag numeric outliers using the Tukey IQR rule."""
+    result = query_range(workbook, sheet=sheet, reference=reference, include_formulas=False)
+    values = [value for row in result["values"] for value in row]
+    populated = [value for value in values if value is not None and value != ""]
+    numbers = sorted(value for value in populated
+                     if isinstance(value, (int, float)) and not isinstance(value, bool))
+    counts: dict[str, int] = {}
+    for value in populated:
+        kind = "boolean" if isinstance(value, bool) else type(value).__name__
+        counts[kind] = counts.get(kind, 0) + 1
+    outliers = []
+    if len(numbers) >= 4:
+        midpoint = len(numbers) // 2
+        lower = numbers[:midpoint]
+        upper = numbers[midpoint + (len(numbers) % 2):]
+        q1, q3 = median(lower), median(upper)
+        spread = q3 - q1
+        low, high = q1 - 1.5 * spread, q3 + 1.5 * spread
+        for row_index, row in enumerate(result["values"]):
+            for col_index, value in enumerate(row):
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and (value < low or value > high):
+                    outliers.append({"row_index": row_index, "column_index": col_index, "value": value})
+    return {
+        "source": result["source"], "workbook_digest": result["workbook_digest"],
+        "total_cells": len(values), "populated_cells": len(populated),
+        "blank_cells": len(values) - len(populated),
+        "distinct_values": len({repr(value) for value in populated}),
+        "type_counts": counts,
+        "numeric": ({"count": len(numbers), "min": min(numbers), "max": max(numbers),
+                     "mean": sum(numbers) / len(numbers)} if numbers else None),
+        "numeric_outliers_iqr": outliers,
+    }
+
+
+def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> dict[str, Any]:
+    """Validate and preview a small declarative edit set without mutating the source."""
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("operations must be a non-empty list")
+    candidate = Workbook.from_dict(deepcopy(workbook.to_dict()))
+    allowed = {"set_value", "set_formula", "rename_sheet"}
+    for operation in operations:
+        if not isinstance(operation, dict) or operation.get("op") not in allowed:
+            raise ValueError("unsupported workbook transformation operation")
+        kind = operation["op"]
+        if kind == "rename_sheet":
+            if set(operation) != {"op", "sheet", "name"}:
+                raise ValueError("rename_sheet requires op, sheet and name")
+            _sheet(candidate, operation["sheet"]).name = operation["name"]
+        elif kind == "set_value":
+            if set(operation) - {"op", "sheet", "address", "value", "value_type"} or not {"op", "sheet", "address", "value"} <= set(operation):
+                raise ValueError("set_value requires op, sheet, address and value")
+            selected = _sheet(candidate, operation["sheet"])
+            set_value(selected, operation["address"], operation["value"],
+                      value_type=operation.get("value_type"))
+        else:
+            if set(operation) != {"op", "sheet", "address", "expression"}:
+                raise ValueError("set_formula requires op, sheet, address and expression")
+            selected = _sheet(candidate, operation["sheet"])
+            set_formula(selected, operation["address"], operation["expression"])
+    patch = diff_workbooks(workbook, candidate)
+    changes = []
+    for operation in patch["operations"]:
+        if operation["op"] in {"set_cell", "delete_cell"}:
+            selected = next(item for item in workbook.sheets if item.id == operation["sheet_id"])
+            changes.append({"sheet": selected.name, "cell": operation["address"],
+                            "operation": operation["op"]})
+        elif operation["op"] == "rename_sheet":
+            changes.append({"sheet": operation["from"], "operation": "rename_sheet",
+                            "new_name": operation["to"]})
+    return {
+        "kind": "workbook_transform_preview", "base_digest": patch["base_digest"],
+        "target_digest": patch["target_digest"], "patch": patch,
+        "changes": changes, "change_count": len(changes), "requires_approval": True,
+    }
+
+
+def approve_transform(workbook: Workbook, preview: dict[str, Any], *,
+                      approved: bool = False) -> Workbook:
+    """Apply a preview only after explicit approval and a fresh base-digest check."""
+    if approved is not True:
+        raise PermissionError("explicit approval is required to apply workbook changes")
+    if not isinstance(preview, dict) or preview.get("kind") != "workbook_transform_preview":
+        raise ValueError("invalid workbook transform preview")
+    if workbook_digest(workbook) != preview.get("base_digest"):
+        raise ValueError("workbook changed after preview; regenerate the preview")
+    return apply_workbook_patch(workbook, preview["patch"])
+
+
+def explain_formula(expression: str) -> dict[str, Any]:
+    """Return a lexical formula explanation without evaluating the expression."""
+    analysis = analyze_formula(expression)
+    return {
+        "expression": expression, "functions": analysis.get("functions", []),
+        "references": analysis.get("references", []),
+        "volatile": analysis.get("volatile", []),
+        "external_references": analysis.get("external_references", []),
+        "structured_references": analysis.get("structured_references", []),
+        "calculation": "not_performed",
+    }
