@@ -189,13 +189,13 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                     "auto_filter": {"ref": ws.auto_filter.ref} if ws.auto_filter.ref else {},
                     "row_dimensions": {
                         str(key): {"height": dim.height, "hidden": dim.hidden,
-                                   "outline_level": dim.outlineLevel}
+                                   "outline_level": dim.outlineLevel, "style_id": dim.style_id}
                         for key, dim in ws.row_dimensions.items()
                         if dim.height is not None or dim.hidden or dim.outlineLevel
                     },
                     "column_dimensions": {
                         str(key): {"width": dim.width, "hidden": dim.hidden,
-                                   "outline_level": dim.outlineLevel}
+                                   "outline_level": dim.outlineLevel, "style_id": dim.style}
                         for key, dim in ws.column_dimensions.items()
                         if dim.width is not None or dim.hidden or dim.outlineLevel
                     },
@@ -255,8 +255,12 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
             },
             defined_names=[{"name": item.name, "attr_text": item.attr_text,
                              "local_sheet_id": item.localSheetId}
-                            for item in book.defined_names.values()],
-            properties={"creator": book.properties.creator, "title": book.properties.title,
+                            for item in book.defined_names.values()] + [
+                {"name": item.name, "attr_text": item.attr_text, "local_sheet_id": index}
+                for index, ws in enumerate(book.worksheets)
+                for item in ws.defined_names.values()
+            ],
+            properties={"workbook_protection": _serialisable_values(book.security), "creator": book.properties.creator, "title": book.properties.title,
                         "subject": book.properties.subject, "description": book.properties.description,
                         "keywords": book.properties.keywords, "category": book.properties.category},
             extensions={},
@@ -410,9 +414,21 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
         for key, values in dims.get("row_dimensions", {}).items():
             dim = ws.row_dimensions[int(key)]
             dim.height, dim.hidden, dim.outlineLevel = values.get("height"), values.get("hidden", False), values.get("outline_level", 0)
+            if values.get("style_id") is not None:
+                try:
+                    dim._style = book._cell_styles[int(values["style_id"])]
+                except (IndexError, ValueError):
+                    report.warnings.append(ConversionIssue("ROW_STYLE_NOT_RESTORED",
+                        f"Unknown row style {values['style_id']}", path=f"{sheet.name}!{key}"))
         for key, values in dims.get("column_dimensions", {}).items():
             dim = ws.column_dimensions[key]
             dim.width, dim.hidden, dim.outlineLevel = values.get("width"), values.get("hidden", False), values.get("outline_level", 0)
+            if values.get("style_id") is not None:
+                try:
+                    dim.style = int(values["style_id"])
+                except (TypeError, ValueError):
+                    report.warnings.append(ConversionIssue("COLUMN_STYLE_NOT_RESTORED",
+                        f"Unknown column style {values['style_id']}", path=f"{sheet.name}!{key}"))
         for item in sheet.validations:
             try:
                 from openpyxl.worksheet.datavalidation import DataValidation
@@ -427,6 +443,16 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
             except (TypeError, ValueError) as exc:
                 report.unsupported.append(ConversionIssue("VALIDATION_NOT_RESTORED",
                     str(exc), path=sheet.name, source_feature="data validation"))
+        for defined_name in workbook.defined_names:
+            if defined_name.get("local_sheet_id") == sheet_index:
+                try:
+                    from openpyxl.workbook.defined_name import DefinedName
+                    book.defined_names.add(DefinedName(
+                        name=defined_name["name"], attr_text=defined_name["attr_text"],
+                        localSheetId=sheet_index))
+                except (KeyError, TypeError, ValueError) as exc:
+                    report.unsupported.append(ConversionIssue("DEFINED_NAME_NOT_RESTORED",
+                        str(exc), path=sheet.name, source_feature="defined name"))
         for table in sheet.tables:
             try:
                 from openpyxl.worksheet.table import Table, TableStyleInfo
