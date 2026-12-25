@@ -83,3 +83,9 @@ def test_google_sheets_connector_requires_credentials_and_write_approval():
         connector.write_workbook("sheet-123", workbook, credentials="token")
     connector.write_workbook("sheet-123", workbook, credentials="token", approved=True)
     assert len(transport.writes) == 1
+
+
+def test_provider_can_request_schema_inference_and_quality_checks():
+    provider = StubProvider({"operation": "infer_schema", "sheet": "Data", "range": "A1:B1"})
+    result = propose_workbook_action(sample_workbook(), "Infer columns", provider)
+    assert result["result"]["fields"][1]["inferred_type"] == "number"
