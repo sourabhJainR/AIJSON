@@ -73,56 +73,80 @@ def analyze_formula(expression: str, defined_names: dict[str, Any] | None = None
         "structured_references":sorted(set(structured)),"external_references":sorted(set(external)),
         "requires_advanced_parser":bool(structured or external or named)}
 
-def _defined_name_index(workbook: Workbook) -> dict[str, dict[str, Any]]:
-    return {str(item.get("name","")).casefold():item for item in workbook.defined_names if item.get("name")}
+def _defined_name_index(workbook: Workbook) -> dict[str, list[dict[str, Any]]]:
+    result: dict[str, list[dict[str, Any]]] = {}
+    for item in workbook.defined_names:
+        if item.get("name"):
+            result.setdefault(str(item["name"]).casefold(), []).append(item)
+    return result
+
+
+def _scoped_names(workbook: Workbook, sheet_index: int) -> dict[str, dict[str, Any]]:
+    names = _defined_name_index(workbook)
+    return {
+        key: next((item for item in entries if item.get("local_sheet_id") == sheet_index),
+                  next((item for item in entries if item.get("local_sheet_id") is None), entries[0]))
+        for key, entries in names.items()
+    }
+
 
 def _named_target_cells(name: dict[str, Any], current_sheet: str, workbook: Workbook) -> list[str]:
-    target=str(name.get("attr_text","")).strip().lstrip("=")
-    if "!" in target:
-        sheet,reference=target.rsplit("!",1)
-        sheet=sheet.strip("'").replace("''","'")
-    else:
-        index=name.get("local_sheet_id")
-        sheet=workbook.sheets[index].name if isinstance(index,int) and 0<=index<len(workbook.sheets) else current_sheet
-        reference=target
-    match=re.fullmatch(r"\$?([A-Z]{1,3})\$?([1-9][0-9]*)(?::\$?([A-Z]{1,3})\$?([1-9][0-9]*))?",reference,re.I)
-    if not match:return []
-    c1,r1,c2,r2=match.groups(); c2=c2 or c1; r2=r2 or r1
-    def colnum(s):
-        n=0
-        for ch in s.upper():n=n*26+ord(ch)-64
-        return n
-    x1,x2,y1,y2=colnum(c1),colnum(c2),int(r1),int(r2)
-    if x2<x1 or y2<y1 or (x2-x1+1)*(y2-y1+1)>10000:return []
-    def letters(n):
-        out=""
-        while n:n,rem=divmod(n-1,26);out=chr(65+rem)+out
-        return out
-    return [f"{sheet}!{letters(col)}{row}" for row in range(y1,y2+1) for col in range(x1,x2+1)]
+    target = str(name.get("attr_text", "")).strip().lstrip("=")
+    if not target:
+        return []
+    references = _formula_references(target, current_sheet)
+    cells: list[str] = []
+    for reference in references:
+        expanded = _expand_range(reference, 10_000)
+        if expanded:
+            cells.extend(expanded)
+        else:
+            cells.append(reference)
+    return list(dict.fromkeys(cells))
 
-def formula_impact(workbook: Workbook, changed_cells: list[str]) -> dict[str,Any]:
-    graph=build_formula_graph(workbook); names=_defined_name_index(workbook)
-    for sheet in workbook.sheets:
+
+def _add_named_dependencies(workbook: Workbook, graph: dict[str, Any]) -> dict[str, Any]:
+    for sheet_index, sheet in enumerate(workbook.sheets):
+        names = _scoped_names(workbook, sheet_index)
+        name_map = {key: item.get("attr_text") for key, item in names.items()}
         for cell in sheet.cells:
-            if not cell.formula:continue
-            formula_node=f"{sheet.name}!{cell.address}"
-            analysis=analyze_formula(cell.formula.expression,{k:v.get("attr_text") for k,v in names.items()})
+            if not cell.formula:
+                continue
+            formula_node = f"{sheet.name}!{cell.address}"
+            analysis = analyze_formula(cell.formula.expression, name_map)
             for reference in analysis["named_references"]:
-                definition=names.get(reference["name"].casefold())
-                if definition:
-                    for target in _named_target_cells(definition,sheet.name,workbook):
-                        graph["dependents"].setdefault(target,[]).append(formula_node)
-    queue=list(dict.fromkeys(changed_cells)); seen=set()
+                definition = names.get(reference["name"].casefold())
+                if not definition:
+                    continue
+                for target in _named_target_cells(definition, sheet.name, workbook):
+                    graph["dependencies"].setdefault(formula_node, []).append(target)
+                    graph["dependents"].setdefault(target, []).append(formula_node)
+    graph["dependencies"] = {
+        key: list(dict.fromkeys(value)) for key, value in graph["dependencies"].items()
+    }
+    graph["dependents"] = {
+        key: sorted(set(value)) for key, value in graph["dependents"].items()
+    }
+    return graph
+
+
+def formula_impact(workbook: Workbook, changed_cells: list[str]) -> dict[str, Any]:
+    graph = _add_named_dependencies(workbook, build_formula_graph(workbook))
+    queue = list(dict.fromkeys(changed_cells))
+    seen: set[str] = set()
     while queue:
-        current=queue.pop(0)
-        for dependent in graph["dependents"].get(current,[]):
-            if dependent not in seen:seen.add(dependent);queue.append(dependent)
-    return {"changed":changed_cells,"affected_formulas":sorted(seen),"cycles":graph["cycles"]}
+        current = queue.pop(0)
+        for dependent in graph["dependents"].get(current, []):
+            if dependent not in seen:
+                seen.add(dependent)
+                queue.append(dependent)
+    return {"changed": changed_cells, "affected_formulas": sorted(seen),
+            "cycles": graph["cycles"]}
 
 def plan_incremental_recalculation(workbook: Workbook, changed_cells: list[str]) -> dict[str,Any]:
     """Return affected formulas in dependency order; execution remains opt-in."""
     impact=formula_impact(workbook,changed_cells)
-    affected=set(impact["affected_formulas"]); graph=build_formula_graph(workbook)
+    affected=set(impact["affected_formulas"]); graph=_add_named_dependencies(workbook, build_formula_graph(workbook))
     ordered=[]; visited=set(); active=set()
     def visit(node):
         if node in visited or node in active:return
@@ -141,10 +165,9 @@ def plan_incremental_recalculation(workbook: Workbook, changed_cells: list[str])
             "volatile_formulas":sorted(volatile),"cycles":impact["cycles"]}
 
 def analyze_workbook_formulas(workbook: Workbook) -> dict[str,Any]:
-    names=_defined_name_index(workbook)
-    name_map={key:value.get("attr_text") for key,value in names.items()}
-    graph=build_formula_graph(workbook); formulas={}
-    for sheet in workbook.sheets:
+    graph=_add_named_dependencies(workbook, build_formula_graph(workbook)); formulas={}
+    for index, sheet in enumerate(workbook.sheets):
+        name_map={key:value.get("attr_text") for key,value in _scoped_names(workbook,index).items()}
         for cell in sheet.cells:
             if cell.formula:formulas[f"{sheet.name}!{cell.address}"]=analyze_formula(cell.formula.expression,name_map)
     return {"graph":graph,"formulas":formulas,"defined_names":list(workbook.defined_names),
