@@ -13,7 +13,7 @@ from .formula_functions import RangeValue
 
 _TOKEN = re.compile(
     r'\s*(?:(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|("(?:[^"]|"")*")|'
-    r'([A-Za-z]{1,3}[1-9][0-9]*)|([A-Za-z_][A-Za-z0-9_.]*)|'
+    r'(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)|([A-Za-z_][A-Za-z0-9_.]*)|'
     r'(<=|>=|<>|[+\-*/^&%=(),:<>]))'
 )
 _PRECEDENCE = {"=": 1, "<>": 1, "<": 1, ">": 1, "<=": 1, ">=": 1,
@@ -41,7 +41,7 @@ class _Parser:
             elif string is not None:
                 self.tokens.append(("string", string[1:-1].replace('""', '"')))
             elif ref is not None:
-                self.tokens.append(("ref", ref.upper()))
+                self.tokens.append(("ref", ref.replace("$", "").upper()))
             elif name is not None:
                 self.tokens.append(("name", name.upper()))
             else:
@@ -258,9 +258,7 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True,
             if expression.startswith("="):
                 expression = expression[1:]
             value = _Parser(expression, resolve).parse()
-            result = {"type": "boolean" if isinstance(value, bool) else
-                      "number" if isinstance(value, (int, float)) else "string",
-                      "value": value}
+            result = _formula_typed(value)
         except (FormulaError, ArithmeticError, ValueError, TypeError) as exc:
             result = {"type": "error", "value": str(exc) if str(exc).startswith("#") else "#VALUE!"}
         finally:
