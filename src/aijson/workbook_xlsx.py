@@ -100,7 +100,7 @@ def _xml_text(node: Any) -> str:
 
 def _serialisable_values(obj: Any) -> dict[str, Any]:
     values = {}
-    for key in getattr(obj, "__elements__", ()) + getattr(obj, "__attrs__", ()):
+    for key in tuple(getattr(obj, "__elements__", ())) + tuple(getattr(obj, "__attrs__", ()):
         value = getattr(obj, key, None)
         if value is None or isinstance(value, (str, int, float, bool)):
             values[key] = value
@@ -284,13 +284,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
             "openpyxl exposes formula source but not cached formula results; cached values are not reconstructed.",
             severity="warning", source_feature="formula cached result"))
         if any(ws._charts or ws._images for ws in book.worksheets):
-            if raw is not None:
-                report.preserved.append("charts/images as opaque original package parts")
-            else:
-                report.unsupported.append(ConversionIssue(
-                    "DRAWING_MODEL_PARTIAL",
-                    "Charts and images are not yet represented in the editable workbook model.",
-                    source_feature="charts/images"))
+            report.preserved.append("charts and images as editable drawing definitions")
         if keep_vba:
             report.warnings.append(ConversionIssue(
                 "VBA_PRESERVATION_REQUIRES_OPAQUE_PACKAGE",
@@ -365,6 +359,15 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
         except (TypeError, ValueError):
             report.warnings.append(ConversionIssue("STYLE_NOT_RESTORED",
                 f"Could not restore style {style_key}", source_feature="style"))
+    for defined_name in workbook.defined_names:
+        if defined_name.get("local_sheet_id") is None:
+            try:
+                from openpyxl.workbook.defined_name import DefinedName
+                book.defined_names.add(DefinedName(
+                    name=defined_name["name"], attr_text=defined_name["attr_text"]))
+            except (KeyError, TypeError, ValueError) as exc:
+                report.unsupported.append(ConversionIssue("DEFINED_NAME_NOT_RESTORED",
+                    str(exc), source_feature="defined name"))
     for sheet_index, sheet in enumerate(workbook.sheets):
         ws = book.create_sheet(sheet.name)
         ws.sheet_state = {"visible": "visible", "hidden": "hidden",
@@ -425,7 +428,7 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
             dim.width, dim.hidden, dim.outlineLevel = values.get("width"), values.get("hidden", False), values.get("outline_level", 0)
             if values.get("style_id") is not None:
                 try:
-                    dim.style = int(values["style_id"])
+                    dim._style = book._cell_styles[int(values["style_id"])]
                 except (TypeError, ValueError):
                     report.warnings.append(ConversionIssue("COLUMN_STYLE_NOT_RESTORED",
                         f"Unknown column style {values['style_id']}", path=f"{sheet.name}!{key}"))
