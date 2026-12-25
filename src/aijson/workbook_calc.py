@@ -243,6 +243,8 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
                 raise FormulaError("range is reversed or exceeds 100,000 cells")
             return [resolve(f"{_letters(col)}{row}")
                     for row in range(r1, r2+1) for col in range(c1, c2+1)]
+        if not _CELL_ADDRESS.fullmatch(reference):
+            raise FormulaError(f"unknown name or invalid reference: {reference}")
         cell = cells.get(reference)
         if cell is None:
             return None
