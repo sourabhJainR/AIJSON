@@ -54,3 +54,31 @@ def test_formula_engine_fails_closed_for_unsupported_and_circular_formulas():
     assert results["A1"]["type"] == "error"
     assert results["A2"]["type"] == "error"
     assert results["A3"]["type"] == "error"
+
+
+def test_formula_if_is_lazy_and_does_not_evaluate_unselected_branch():
+    sheet = Sheet(id="s", name="Calc")
+    set_formula(sheet, "A1", '=IF(TRUE,7,WEBSERVICE("https://invalid.example"))')
+    result = calculate_sheet(sheet)
+    assert result["A1"] == {"type": "number", "value": 7}
+
+
+def test_workbook_calculation_supports_quoted_cross_sheet_references_and_ranges():
+    from aijson import calculate_workbook
+    from aijson.workbook import Workbook
+
+    book = Workbook(sheets=[
+        Sheet(id="assumptions", name="Assumptions", cells=[
+            __import__("aijson").Cell("A1", value={"type": "number", "value": 20}),
+            __import__("aijson").Cell("A2", value={"type": "number", "value": 22}),
+        ]),
+        Sheet(id="forecast", name="Forecast", cells=[
+            __import__("aijson").Cell("B1", formula=__import__("aijson").Formula("='Assumptions'!A1*2")),
+            __import__("aijson").Cell("B2", formula=__import__("aijson").Formula("=SUM('Assumptions'!A1:A2)")),
+            __import__("aijson").Cell("B3", formula=__import__("aijson").Formula("=IF(B1>30,'Assumptions'!A2,0)")),
+        ]),
+    ])
+    results = calculate_workbook(book)
+    assert results["Forecast"]["B1"]["value"] == 40
+    assert results["Forecast"]["B2"]["value"] == 42
+    assert results["Forecast"]["B3"]["value"] == 22
