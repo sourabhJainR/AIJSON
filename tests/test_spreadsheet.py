@@ -64,3 +64,42 @@ def test_default_layout_is_not_repeated_or_serialized():
 def test_formula_dependencies_ignore_cell_like_text():
     from aijson import formula_dependencies
     assert formula_dependencies({"C1": '=A1+B1&"C9"'} ) == {"C1": ["A1", "B1"]}
+
+
+
+def test_formula_dependencies_exclude_function_identifiers():
+    from aijson import formula_dependencies
+    assert formula_dependencies({"B1": "=LOG10(A1)+SUM(C1:C2)"}) == {
+        "B1": ["A1", "C1", "C2"]
+    }
+
+
+def test_xlsx_export_handles_typed_values_and_nested_containers(tmp_path):
+    from datetime import date
+    from aijson.models import Document, Record
+
+    document = Document(records=[Record({
+        "when": {"$type": "date", "value": "2026-12-25"},
+        "nested": {"items": [1, 2]},
+    }, id="2")])
+    target = tmp_path / "typed.xlsx"
+    to_xlsx(document, target)
+    restored = openpyxl.load_workbook(target, data_only=False)
+    assert restored.active["A2"].value.date() == date(2026, 12, 25)
+    assert restored.active["B2"].value == '{"items":[1,2]}'
+    restored.close()
+
+
+def test_hidden_single_sheet_export_remains_valid(tmp_path):
+    wb = openpyxl.Workbook()
+    wb.active.sheet_state = "hidden"
+    wb.active["A1"] = "value"
+    source = tmp_path / "hidden.xlsx"
+    target = tmp_path / "visible.xlsx"
+    wb.save(source)
+    wb.close()
+    document = from_xlsx(source)
+    to_xlsx(document, target)
+    restored = openpyxl.load_workbook(target)
+    assert restored.active.sheet_state == "visible"
+    restored.close()
