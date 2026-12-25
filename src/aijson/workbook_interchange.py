@@ -58,13 +58,6 @@ def read_delimited_workbook(source: str | Path | TextIO, *, delimiter: str = ","
                 _set_text(sheet, column, rows, value)
     report = ConversionReport("tsv" if delimiter == "\t" else "csv", "aijson-workbook")
     report.preserved.extend(["cell text", "row and column order"])
-    if safe:
-        report.preserved.append("formula-leading text exported as inert text")
-    else:
-        report.unsupported.append(ConversionIssue(
-            "CSV_FORMULA_INJECTION_RISK",
-            "safe=False permits formula-leading content to be interpreted by spreadsheet applications.",
-            source_feature="spreadsheet formula injection"))
     report.unsupported.extend([
         ConversionIssue("DELIMITED_NO_TYPES", "CSV/TSV do not carry cell types; values were retained as text.",
                         source_feature="typed values"),
@@ -129,6 +122,13 @@ def write_delimited_workbook(workbook: Workbook, target: str | Path | TextIO, *,
         raise ValueError("selected worksheet exceeds configured delimited export cell limit")
     report = ConversionReport("aijson-workbook", "tsv" if delimiter == "\t" else "csv")
     report.preserved.extend(["cell text", "row and column order"])
+    if safe:
+        report.preserved.append("formula-leading text exported as inert text")
+    else:
+        report.unsupported.append(ConversionIssue(
+            "CSV_FORMULA_INJECTION_RISK",
+            "safe=False permits formula-leading content to be interpreted by spreadsheet applications.",
+            source_feature="spreadsheet formula injection"))
     report.unsupported.extend([
         ConversionIssue("DELIMITED_LAYOUT_DROPPED", "Workbook layout, styles, validations, drawings and additional sheets are not representable.",
                         source_feature="workbook metadata"),
