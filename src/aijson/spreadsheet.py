@@ -18,9 +18,6 @@ def formula_dependencies(formulas: dict[str, str]) -> dict[str, list[str]]:
     for address, expression in formulas.items():
         # Excel escapes a quote inside a string as a doubled quote.
         stripped = re.sub(r'"(?:[^"]|"")*"', '""', expression)
-        refs = list(dict.fromkeys(ref.replace("$", "").upper()
-                                 for ref in _CELL_REF.findall(stripped)))
-        # findall returns (column,row) tuples.
         refs = list(dict.fromkeys(col + row for col, row in _CELL_REF.findall(stripped)))
         result[address] = refs
     return result
