@@ -34,3 +34,17 @@ def test_named_range_dependencies_and_incremental_recalc_plan():
 def test_structured_references_are_reported_separately():
     report=analyze_formula("=SUM(Sales[Net Amount])")
     assert report["structured_references"]==["Sales[Net Amount]"]
+
+
+def test_named_formula_target_remains_in_incremental_dependency_order():
+    book = Workbook(
+        defined_names=[{"name": "CalculatedValue", "attr_text": "'Data'!$Z$1"}],
+        sheets=[Sheet(id="s", name="Data", cells=[
+            Cell("A1", formula=Formula("=CalculatedValue+1")),
+            Cell("Y1", value={"type": "number", "value": 2}),
+            Cell("Z1", formula=Formula("=Y1*3")),
+        ])],
+    )
+    from aijson import plan_incremental_recalculation
+    plan = plan_incremental_recalculation(book, ["Data!Y1"])
+    assert plan["recalculate_in_order"] == ["Data!Z1", "Data!A1"]
