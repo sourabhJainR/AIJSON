@@ -117,3 +117,25 @@ restored = apply_workbook_patch(updated, undo)
 ```
 
 A defensible task-quality benchmark is separate from serialization size: it requires labelled workbook questions and model/provider runs with fixed prompts and scoring.
+
+
+## CSV, TSV and HTML table workbook adapters
+
+The workbook interchange API includes bounded CSV/TSV import and export plus safe HTML table extraction:
+
+```python
+from aijson import (
+    iter_delimited_rows, read_delimited_workbook, write_delimited_workbook,
+    read_html_tables, write_html_table,
+)
+
+# Stream large delimited inputs row by row when workbook materialization is not needed.
+for row in iter_delimited_rows("large-export.tsv", delimiter="\\t"):
+    process(row)
+
+book, report = read_delimited_workbook("export.csv")
+write_delimited_workbook(book, "roundtrip.csv")
+tables, html_report = read_html_tables("report.html")
+```
+
+CSV/TSV preserve text and ordering, not cell types or workbook presentation. Formula-looking text remains inert and is never evaluated. HTML import extracts table text only; scripts, styles, links and embedded content are ignored. Every workbook conversion returns a loss report, and strict delimited export rejects a lossy conversion.
