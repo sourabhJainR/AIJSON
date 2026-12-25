@@ -42,6 +42,8 @@ def sample_workbook():
     return Workbook(sheets=[Sheet(id="s", name="Data", cells=[
         Cell("A1", value={"type": "string", "value": "Name"}),
         Cell("B1", value={"type": "number", "value": 12}),
+        Cell("A2", value={"type": "string", "value": "Ada"}),
+        Cell("B2", value={"type": "number", "value": 20}),
     ])])
 
 
@@ -86,6 +88,6 @@ def test_google_sheets_connector_requires_credentials_and_write_approval():
 
 
 def test_provider_can_request_schema_inference_and_quality_checks():
-    provider = StubProvider({"operation": "infer_schema", "sheet": "Data", "range": "A1:B1"})
+    provider = StubProvider({"operation": "infer_schema", "sheet": "Data", "range": "A1:B2"})
     result = propose_workbook_action(sample_workbook(), "Infer columns", provider)
     assert result["result"]["fields"][1]["inferred_type"] == "number"
