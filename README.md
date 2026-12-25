@@ -157,3 +157,23 @@ export_report = write_workbook_xls(workbook, "output.xls")
 ```
 
 The adapter is intentionally not presented as full Excel fidelity. Formula source, rich styles, drawings, macros, validation and advanced workbook metadata are not fully mapped. Formulas are written as inert text rather than compiled into BIFF formula records. Conversion reports disclose these limits; strict export rejects lossy output.
+
+
+## Offline workbook intelligence and approved transformations
+
+AIJSON exposes deterministic workbook queries, data profiling, formula explanations and a preview/approval workflow without requiring a model or network connection:
+
+```python
+from aijson import query_range, profile_range, preview_transform, approve_transform
+
+result = query_range(workbook, sheet="Forecast", reference="A1:H40")
+profile = profile_range(workbook, sheet="Forecast", reference="D2:D500")
+
+preview = preview_transform(workbook, [
+    {"op": "set_value", "sheet": "Forecast", "address": "D2", "value": 125}
+])
+# The source workbook remains unchanged until approval.
+updated = approve_transform(workbook, preview, approved=True)
+```
+
+Queries return sheet/cell provenance and a source workbook digest. Profiling reports type counts, blanks, distinct values, numeric summaries and IQR outliers. Transformation previews contain a deterministic semantic patch and require explicit approval; stale previews are rejected. Formula explanations are lexical only and never calculate or execute formulas. An LLM can be used by a host application to propose query or edit plans, but those plans must pass the same validation and approval path.
