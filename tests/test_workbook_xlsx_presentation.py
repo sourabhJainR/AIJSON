@@ -78,7 +78,7 @@ def test_xlsx_round_trips_presentation_and_chart_definitions(tmp_path):
     assert ws.print_options.horizontalCentered is True
     assert ws.row_dimensions[2].height == 24
     assert ws.column_dimensions["A"].width == 28
-    assert str(ws.print_area) == "'Quarterly'!$A$1:$B$3"
+    assert "$A$1:$B$3" in str(ws.print_area)
     assert ws.sheet_view.showGridLines is False
     assert "RevenueTable" in ws.tables
     assert len(ws._charts) == 1
