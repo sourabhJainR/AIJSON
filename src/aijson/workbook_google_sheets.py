@@ -7,16 +7,28 @@ def _col(n):
     while n:n,r=divmod(n-1,26);out=chr(65+r)+out
     return out
 
-def from_google_sheets(resource):
+def from_google_sheets(resource, *, max_cells=5_000_000):
     if not isinstance(resource,dict) or not isinstance(resource.get("sheets"),list):raise ValueError("Google Sheets resource requires sheets[]")
+    if not isinstance(max_cells,int) or isinstance(max_cells,bool) or max_cells<1:raise ValueError("max_cells must be a positive integer")
     sheets=[]; report=ConversionReport("google-sheets-v4","aijson-workbook")
+    total_cells=0
     for i,item in enumerate(resource["sheets"]):
         props=item.get("properties",{}); cells_by_address={}
         # GridData coordinates are zero-based offsets. A response may contain
         # multiple disjoint GridData blocks; never assume the first block starts A1.
         for data in item.get("data") or [{}]:
             start_row=int(data.get("startRow",0)); start_col=int(data.get("startColumn",0))
-            for row_offset,row in enumerate(data.get("rowData",[])):
+            row_data=data.get("rowData",[])
+            if start_row<0 or start_col<0 or start_row+len(row_data)>1_048_576:
+                raise ValueError("Google Sheets GridData row offset exceeds worksheet limits")
+            for row in row_data:
+                width=len(row.get("values",[]))
+                if start_col+width>16_384:
+                    raise ValueError("Google Sheets GridData column offset exceeds worksheet limits")
+                total_cells+=width
+                if total_cells>max_cells:
+                    raise ValueError("Google Sheets import exceeds configured cell limit")
+            for row_offset,row in enumerate(row_data):
                 for col_offset,entry in enumerate(row.get("values",[])):
                     row_number=start_row+row_offset+1; col_number=start_col+col_offset+1
                     v=entry.get("userEnteredValue") or entry.get("effectiveValue") or {}
@@ -41,6 +53,7 @@ def from_google_sheets(resource):
     return book,report
 
 def to_google_sheets(workbook, *, max_cells=5_000_000):
+    if not isinstance(max_cells,int) or isinstance(max_cells,bool) or max_cells<1:raise ValueError("max_cells must be a positive integer")
     report=ConversionReport("aijson-workbook","google-sheets-v4"); sheets=[]
     for i,sheet in enumerate(workbook.sheets):
         props={"sheetId":int(sheet.id) if sheet.id.isdigit() else i+1,"title":sheet.name,"index":i,

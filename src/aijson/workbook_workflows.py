@@ -12,7 +12,7 @@ from typing import Any
 from .formula_intelligence import analyze_formula
 from .workbook import Cell, Workbook
 from .workbook_changes import apply_workbook_patch, diff_workbooks, invert_workbook_patch, workbook_digest
-from .workbook_ops import get_cell, iter_range, set_formula, set_value
+from .workbook_ops import _parse_range, get_cell, iter_range, set_formula, set_value
 
 
 def _sheet(workbook: Workbook, name: str):
@@ -31,19 +31,35 @@ def _value(cell):
     return cell.value.get("value") if cell.value else None
 
 
+def _column_letters(column: int) -> str:
+    letters = ""
+    while column:
+        column, remainder = divmod(column - 1, 26)
+        letters = chr(65 + remainder) + letters
+    return letters
+
+
 def query_range(workbook: Workbook, *, sheet: str, reference: str,
-                include_formulas: bool = True) -> dict[str, Any]:
-    """Return a rectangular query result with cell-level sheet/range provenance."""
+                include_formulas: bool = True,
+                max_cells: int = 100_000) -> dict[str, Any]:
+    """Return a bounded rectangular query result with coordinate-complete provenance."""
+    if not isinstance(max_cells, int) or isinstance(max_cells, bool) or max_cells < 1:
+        raise ValueError("max_cells must be a positive integer")
+    start_row, start_col, end_row, end_col = _parse_range(reference)
+    area = (end_row - start_row + 1) * (end_col - start_col + 1)
+    if area > max_cells:
+        raise ValueError("query range exceeds configured cell limit")
     selected = _sheet(workbook, sheet)
     rows = []
     provenance = []
-    for row in iter_range(selected, reference):
+    for row_offset, row in enumerate(iter_range(selected, reference)):
         values, row_sources = [], []
-        for cell in row:
+        for col_offset, cell in enumerate(row):
             values.append(cell.formula.expression if include_formulas and cell and cell.formula
                           else _value(cell))
-            if cell is not None:
-                row_sources.append({"sheet": selected.name, "cell": cell.address})
+            address = cell.address if cell is not None else (
+                f"{_column_letters(start_col + col_offset)}{start_row + row_offset}")
+            row_sources.append({"sheet": selected.name, "cell": address})
         rows.append(values)
         provenance.append(row_sources)
     return {"values": rows, "provenance": provenance,
@@ -51,9 +67,10 @@ def query_range(workbook: Workbook, *, sheet: str, reference: str,
             "workbook_digest": workbook_digest(workbook)}
 
 
-def profile_range(workbook: Workbook, *, sheet: str, reference: str) -> dict[str, Any]:
+def profile_range(workbook: Workbook, *, sheet: str, reference: str,
+                  max_cells: int = 100_000) -> dict[str, Any]:
     """Profile a range and flag numeric outliers using the Tukey IQR rule."""
-    result = query_range(workbook, sheet=sheet, reference=reference, include_formulas=False)
+    result = query_range(workbook, sheet=sheet, reference=reference, include_formulas=False, max_cells=max_cells)
     values = [value for row in result["values"] for value in row]
     populated = [value for value in values if value is not None and value != ""]
     numbers = sorted(value for value in populated
@@ -202,12 +219,12 @@ def explain_formula(expression: str) -> dict[str, Any]:
 
 
 def infer_schema(workbook: Workbook, *, sheet: str, reference: str,
-                 header_row: int = 1) -> dict[str, Any]:
+                 header_row: int = 1, max_cells: int = 100_000) -> dict[str, Any]:
     """Infer a conservative column schema from an offline worksheet range."""
     if header_row < 1:
         raise ValueError("header_row must be positive")
     result = query_range(workbook, sheet=sheet, reference=reference,
-                         include_formulas=False)
+                         include_formulas=False, max_cells=max_cells)
     values = result["values"]
     if not values or header_row > len(values):
         raise ValueError("header_row is outside the selected range")
@@ -248,10 +265,11 @@ def infer_schema(workbook: Workbook, *, sheet: str, reference: str,
 
 
 def validate_range(workbook: Workbook, *, sheet: str, reference: str,
-                   rules: dict[str, dict[str, Any]]) -> dict[str, Any]:
+                   rules: dict[str, dict[str, Any]],
+                   max_cells: int = 100_000) -> dict[str, Any]:
     """Run declarative, deterministic data-quality rules over a header-based range."""
     result = query_range(workbook, sheet=sheet, reference=reference,
-                         include_formulas=False)
+                         include_formulas=False, max_cells=max_cells)
     rows = result["values"]
     if not rows:
         raise ValueError("selected range is empty")
@@ -263,27 +281,32 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
     if unknown:
         raise ValueError("rules refer to unknown columns: " + ", ".join(sorted(unknown)))
     allowed = {"required", "type", "min", "max", "max_length", "allowed_values"}
+    type_names = {"string", "number", "boolean", "date", "datetime"}
+    # Validate the complete rule set before scanning rows, including header-only ranges.
+    for name, rule in rules.items():
+        if not isinstance(rule, dict) or set(rule) - allowed:
+            raise ValueError(f"unsupported validation rule for column {name}")
+        if "required" in rule and not isinstance(rule["required"], bool):
+            raise TypeError(f"required must be boolean for column {name}")
+        if "type" in rule and rule["type"] not in type_names:
+            raise ValueError(f"unsupported validation type: {rule['type']}")
+        if any(key in rule and (not isinstance(rule[key], (int, float)) or isinstance(rule[key], bool))
+               for key in ("min", "max")):
+            raise TypeError(f"min/max must be numeric for column {name}")
+        if "min" in rule and "max" in rule and rule["min"] > rule["max"]:
+            raise ValueError(f"min cannot exceed max for column {name}")
+        if "max_length" in rule and (not isinstance(rule["max_length"], int)
+                                     or isinstance(rule["max_length"], bool)
+                                     or rule["max_length"] < 0):
+            raise ValueError(f"max_length must be a non-negative integer for column {name}")
+        if "allowed_values" in rule and not isinstance(rule["allowed_values"], list):
+            raise TypeError(f"allowed_values must be a list for column {name}")
     issues = []
     for row_index, row in enumerate(rows[1:], 2):
         for column_index, name in enumerate(headers):
             if name not in rules:
                 continue
             rule = rules[name]
-            if not isinstance(rule, dict) or set(rule) - allowed:
-                raise ValueError(f"unsupported validation rule for column {name}")
-            if "required" in rule and not isinstance(rule["required"], bool):
-                raise TypeError(f"required must be boolean for column {name}")
-            if any(key in rule and (not isinstance(rule[key], (int, float)) or isinstance(rule[key], bool))
-                   for key in ("min", "max")):
-                raise TypeError(f"min/max must be numeric for column {name}")
-            if "min" in rule and "max" in rule and rule["min"] > rule["max"]:
-                raise ValueError(f"min cannot exceed max for column {name}")
-            if "max_length" in rule and (not isinstance(rule["max_length"], int)
-                                         or isinstance(rule["max_length"], bool)
-                                         or rule["max_length"] < 0):
-                raise ValueError(f"max_length must be a non-negative integer for column {name}")
-            if "allowed_values" in rule and not isinstance(rule["allowed_values"], list):
-                raise TypeError(f"allowed_values must be a list for column {name}")
             value = row[column_index] if column_index < len(row) else None
             source_cell = result["provenance"][row_index-1][column_index]
             location = {"sheet": sheet, "cell": source_cell["cell"] if source_cell else None,
@@ -301,9 +324,7 @@ def validate_range(workbook: Workbook, *, sheet: str, reference: str,
                     "boolean": isinstance(value, bool),
                     "date": isinstance(value, str) and len(value) == 10 and value[4:5] == "-",
                     "datetime": isinstance(value, str) and "T" in value,
-                }.get(expected)
-                if valid is None:
-                    raise ValueError(f"unsupported validation type: {expected}")
+                }[expected]
                 if not valid:
                     issues.append({**location, "code": "TYPE", "message": f"expected {expected}"})
                     continue
