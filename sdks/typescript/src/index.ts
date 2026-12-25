@@ -114,7 +114,7 @@ export function validateWorkbookPatch(input: unknown): asserts input is Workbook
     if (typeof patch[key] !== "string" || !/^[a-f0-9]{64}$/.test(patch[key] as string)) throw new Error(key + " must be a lowercase SHA-256 hex digest");
   }
   if (!Array.isArray(patch.operations)) throw new Error("patch.operations must be an array");
-  const supported = new Set(["add_sheet","delete_sheet","rename_sheet","set_cell","delete_cell","set_sheet_property","set_workbook_metadata"]);
+  const supported = new Set(["add_sheet","delete_sheet","rename_sheet","reorder_sheets","set_cell","delete_cell","set_sheet_property","set_workbook_metadata"]);
   for (const operation of patch.operations) {
     if (!operation || typeof operation !== "object") throw new Error("patch operation must be an object");
     const op = operation as Record<string, unknown>;
@@ -123,5 +123,17 @@ export function validateWorkbookPatch(input: unknown): asserts input is Workbook
     if (["set_cell","delete_cell"].includes(op.op) && (typeof op.address !== "string" || !validCellAddress(op.address))) throw new Error("cell operation requires a valid A1 address");
     if (op.op === "set_cell" && (!op.cell || typeof op.cell !== "object")) throw new Error("set_cell requires cell object");
     if (op.op === "add_sheet" && (!op.sheet || typeof op.sheet !== "object")) throw new Error("add_sheet requires sheet object");
+    if (op.op === "reorder_sheets") {
+      const before = op.before, order = op.order;
+      if (!Array.isArray(before) || !Array.isArray(order) ||
+          !before.every(id => typeof id === "string") ||
+          !order.every(id => typeof id === "string")) {
+        throw new Error("reorder_sheets requires before and order arrays of sheet IDs");
+      }
+      if (new Set(before).size !== before.length || new Set(order).size !== order.length ||
+          before.length !== order.length || before.some(id => !order.includes(id))) {
+        throw new Error("reorder_sheets arrays must contain the same unique sheet IDs");
+      }
+    }
   }
 }
