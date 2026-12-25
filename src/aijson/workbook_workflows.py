@@ -162,6 +162,10 @@ def preview_transform(workbook: Workbook, operations: list[dict[str, Any]]) -> d
         elif operation["op"] == "rename_sheet":
             changes.append({"sheet": operation["from"], "operation": "rename_sheet",
                             "new_name": operation["to"]})
+        elif operation["op"] == "set_sheet_property":
+            selected = next(item for item in workbook.sheets if item.id == operation["sheet_id"])
+            changes.append({"sheet": selected.name, "operation": "set_sheet_property",
+                            "property": operation["property"]})
     return {
         "kind": "workbook_transform_preview", "base_digest": patch["base_digest"],
         "target_digest": patch["target_digest"], "patch": patch,
