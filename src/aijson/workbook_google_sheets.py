@@ -11,16 +11,22 @@ def from_google_sheets(resource):
     if not isinstance(resource,dict) or not isinstance(resource.get("sheets"),list):raise ValueError("Google Sheets resource requires sheets[]")
     sheets=[]; report=ConversionReport("google-sheets-v4","aijson-workbook")
     for i,item in enumerate(resource["sheets"]):
-        props=item.get("properties",{}); data=(item.get("data") or [{}])[0]; cells=[]
-        for r,row in enumerate(data.get("rowData",[]),1):
-            for c,entry in enumerate(row.get("values",[]),1):
-                v=entry.get("userEnteredValue") or entry.get("effectiveValue") or {}
-                if "formulaValue" in v: cell=Cell(f"{_col(c)}{r}",formula=Formula("="+v["formulaValue"].lstrip("=")))
-                elif "numberValue" in v: cell=Cell(f"{_col(c)}{r}",value={"type":"number","value":v["numberValue"]})
-                elif "boolValue" in v: cell=Cell(f"{_col(c)}{r}",value={"type":"boolean","value":v["boolValue"]})
-                elif "stringValue" in v: cell=Cell(f"{_col(c)}{r}",value={"type":"string","value":v["stringValue"]})
-                else: continue
-                cells.append(cell)
+        props=item.get("properties",{}); cells_by_address={}
+        # GridData coordinates are zero-based offsets. A response may contain
+        # multiple disjoint GridData blocks; never assume the first block starts A1.
+        for data in item.get("data") or [{}]:
+            start_row=int(data.get("startRow",0)); start_col=int(data.get("startColumn",0))
+            for row_offset,row in enumerate(data.get("rowData",[])):
+                for col_offset,entry in enumerate(row.get("values",[])):
+                    row_number=start_row+row_offset+1; col_number=start_col+col_offset+1
+                    v=entry.get("userEnteredValue") or entry.get("effectiveValue") or {}
+                    if "formulaValue" in v: cell=Cell(f"{_col(col_number)}{row_number}",formula=Formula("="+v["formulaValue"].lstrip("=")))
+                    elif "numberValue" in v: cell=Cell(f"{_col(col_number)}{row_number}",value={"type":"number","value":v["numberValue"]})
+                    elif "boolValue" in v: cell=Cell(f"{_col(col_number)}{row_number}",value={"type":"boolean","value":v["boolValue"]})
+                    elif "stringValue" in v: cell=Cell(f"{_col(col_number)}{row_number}",value={"type":"string","value":v["stringValue"]})
+                    else: continue
+                    cells_by_address[cell.address]=cell
+        cells=list(cells_by_address.values())
         gp=props.get("gridProperties",{})
         sheets.append(Sheet(id=str(props.get("sheetId",i+1)),name=(props.get("title") or f"Sheet{i+1}")[:31],cells=cells,
             visibility="hidden" if props.get("hidden") else "visible",
@@ -34,7 +40,7 @@ def from_google_sheets(resource):
     report.unsupported.append(ConversionIssue("GOOGLE_SHEETS_FEATURES_PARTIAL","Formatting, rich text, protections, filters, charts, pivots and named ranges require additional mapping.",source_feature="Google Sheets extended resource"))
     return book,report
 
-def to_google_sheets(workbook):
+def to_google_sheets(workbook, *, max_cells=5_000_000):
     report=ConversionReport("aijson-workbook","google-sheets-v4"); sheets=[]
     for i,sheet in enumerate(workbook.sheets):
         props={"sheetId":int(sheet.id) if sheet.id.isdigit() else i+1,"title":sheet.name,"index":i,
@@ -52,10 +58,21 @@ def to_google_sheets(workbook):
                 v={key:val}
             else:continue
             rows.setdefault(r,{})[col]={"userEnteredValue":v}
-        data=[]
-        for r in range(1,max(rows,default=0)+1):
-            values=rows.get(r,{}); data.append({"values":[values.get(c,{}) for c in range(1,max(values,default=0)+1)]})
-        sheets.append({"properties":props,"data":[{"rowData":data}]})
+        if rows:
+            min_row=min(rows); max_row=max(rows)
+            min_col=min(min(values) for values in rows.values())
+            max_col=max(max(values) for values in rows.values())
+            area=(max_row-min_row+1)*(max_col-min_col+1)
+            if area>max_cells:
+                raise ValueError("Google Sheets export exceeds configured dense GridData cell limit")
+            data=[]
+            for r in range(min_row,max_row+1):
+                values=rows.get(r,{})
+                data.append({"values":[values.get(c,{}) for c in range(min_col,max_col+1)]})
+            grid_data={"startRow":min_row-1,"startColumn":min_col-1,"rowData":data}
+        else:
+            grid_data={"startRow":0,"startColumn":0,"rowData":[]}
+        sheets.append({"properties":props,"data":[grid_data]})
     resource={"properties":{"title":workbook.title or "AIJSON workbook","locale":workbook.locale or "en_US"},"sheets":sheets}
     if workbook.id:resource["spreadsheetId"]=workbook.id
     report.preserved.extend(["sheet names","scalar values","formula expressions"])
