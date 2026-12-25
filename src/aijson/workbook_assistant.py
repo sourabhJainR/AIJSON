@@ -12,7 +12,7 @@ from .workbook import ConversionReport, Workbook
 from .workbook_changes import workbook_digest
 from .workbook_context import render_workbook_context
 from .workbook_workflows import (
-    explain_formula, preview_transform, profile_range, query_range,
+    explain_formula, infer_schema, preview_transform, profile_range, query_range, validate_range,
 )
 
 
@@ -47,7 +47,7 @@ def propose_workbook_action(
         "prompt": prompt,
         "workbook_context": context,
         "allowed_operations": [
-            "query_range", "profile_range", "explain_formula", "transform",
+            "query_range", "profile_range", "infer_schema", "validate_range", "explain_formula", "transform",
             "formula_suggestion",
         ],
         "rules": [
@@ -70,6 +70,16 @@ def propose_workbook_action(
         if set(proposal) != {"operation", "sheet", "range"}:
             raise ValueError("profile_range plan requires operation, sheet and range")
         result = profile_range(workbook, sheet=proposal["sheet"], reference=proposal["range"])
+    elif operation == "infer_schema":
+        if set(proposal) - {"operation", "sheet", "range", "header_row"} or not {"operation", "sheet", "range"} <= set(proposal):
+            raise ValueError("infer_schema plan requires operation, sheet, range and optional header_row")
+        result = infer_schema(workbook, sheet=proposal["sheet"], reference=proposal["range"],
+                              header_row=proposal.get("header_row", 1))
+    elif operation == "validate_range":
+        if set(proposal) != {"operation", "sheet", "range", "rules"}:
+            raise ValueError("validate_range plan requires operation, sheet, range and rules")
+        result = validate_range(workbook, sheet=proposal["sheet"], reference=proposal["range"],
+                                rules=proposal["rules"])
     elif operation == "explain_formula":
         if set(proposal) != {"operation", "formula"}:
             raise ValueError("explain_formula plan requires operation and formula")
