@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from .workbook import Sheet, _CELL_ADDRESS, _address_sort_key
+from .formula_functions import RangeValue
 
 _TOKEN = re.compile(
     r'\s*(?:(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|("(?:[^"]|"")*")|'
@@ -183,45 +184,8 @@ class _Parser:
 
     @staticmethod
     def call(name: str, args: list[Any]) -> Any:
-        values = [item for arg in args for item in (arg if isinstance(arg, list) else [arg])]
-        numbers = [_number(item) for item in values if isinstance(item, (int, float)) and not isinstance(item, bool)]
-        if name == "SUM":
-            return sum(numbers)
-        if name == "AVERAGE":
-            if not numbers:
-                raise FormulaError("#DIV/0!")
-            return sum(numbers) / len(numbers)
-        if name == "MIN":
-            return min(numbers) if numbers else 0
-        if name == "MAX":
-            return max(numbers) if numbers else 0
-        if name == "COUNT":
-            return len(numbers)
-        if name == "COUNTA":
-            return sum(item is not None and item != "" for item in values)
-        if name == "IF":
-            if len(args) not in {2, 3}:
-                raise FormulaError("IF expects 2 or 3 arguments")
-            return args[1] if args[0] else (args[2] if len(args) == 3 else False)
-        if name == "AND":
-            return all(bool(item) for item in values)
-        if name == "OR":
-            return any(bool(item) for item in values)
-        if name == "NOT":
-            return not bool(args[0])
-        if name == "ABS":
-            return abs(_number(args[0]))
-        if name == "ROUND":
-            return round(_number(args[0]), int(args[1]) if len(args) > 1 else 0)
-        if name == "LEN":
-            return len(str(args[0]))
-        if name == "CONCAT":
-            return "".join(str(item) for item in values if item is not None)
-        if name == "LOWER":
-            return str(args[0]).lower()
-        if name == "UPPER":
-            return str(args[0]).upper()
-        raise FormulaError(f"unsupported function: {name}")
+        from .formula_functions import evaluate_function
+        return evaluate_function(name, args)
 
 
 def _number(value: Any) -> float | int:
@@ -257,8 +221,8 @@ def calculate_sheet(sheet: Sheet, *, overwrite_cached: bool = True) -> dict[str,
             c1, c2 = _col(a.group(1)), _col(b.group(1))
             if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
                 raise FormulaError("range is reversed or exceeds 100,000 cells")
-            return [resolve(f"{_letters(col)}{row}")
-                    for row in range(r1, r2+1) for col in range(c1, c2+1)]
+            return RangeValue(tuple(tuple(resolve(f"{_letters(col)}{row}")
+                    for col in range(c1, c2+1)) for row in range(r1, r2+1)))
         if not _CELL_ADDRESS.fullmatch(reference):
             raise FormulaError(f"unknown name or invalid reference: {reference}")
         cell = cells.get(reference)
@@ -410,14 +374,16 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
                     c1, c2 = _col(a.group(1)), _col(b.group(1))
                     if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
                         raise FormulaError("range is reversed or exceeds 100,000 cells")
-                    values = []
+                    rows = []
                     for row in range(r1, r2 + 1):
+                        values = []
                         for col in range(c1, c2 + 1):
                             item = calculate(first_sheet, f"{_letters(col)}{row}")
                             if item.get("type") == "error":
                                 raise FormulaError(str(item.get("value")))
                             values.append(item.get("value"))
-                    return values
+                        rows.append(tuple(values))
+                    return RangeValue(tuple(rows))
                 target_sheet, target_address = decode(reference, sheet.name)
                 if not _CELL_ADDRESS.fullmatch(target_address):
                     raise FormulaError(f"unknown name or invalid reference: {reference}")
