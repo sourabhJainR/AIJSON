@@ -185,3 +185,17 @@ mod workbook_conformance_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod workbook_patch_conformance_tests {
+    use super::validate_workbook_patch_json;
+    #[test]
+    fn shared_patch_vectors() {
+        let suite: serde_json::Value = serde_json::from_str(include_str!("../../../conformance/vectors/workbook_patches.json")).unwrap();
+        for vector in suite["vectors"].as_array().unwrap() {
+            let payload = vector["patch"].to_string();
+            let result = validate_workbook_patch_json(&payload);
+            assert_eq!(result.is_ok(), vector["valid"].as_bool().unwrap(), "{}", vector["name"]);
+        }
+    }
+}

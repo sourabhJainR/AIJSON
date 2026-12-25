@@ -8,6 +8,31 @@ from .workbook import Workbook
 class PatchConflict(ValueError):
     """Patch base or operation precondition no longer matches."""
 
+def validate_workbook_patch(patch: dict[str, Any]) -> None:
+    if not isinstance(patch, dict) or patch.get("$aijson") != "1.0" or patch.get("kind") != "workbook_patch":
+        raise ValueError("expected AIJSON 1.0 workbook_patch")
+    for key in ("base_digest", "target_digest"):
+        value = patch.get(key)
+        if not isinstance(value, str) or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"{key} must be lowercase SHA-256 hex")
+    if not isinstance(patch.get("operations"), list):
+        raise ValueError("patch.operations must be an array")
+    supported = {"add_sheet", "delete_sheet", "rename_sheet", "set_cell", "delete_cell", "set_sheet_property", "set_workbook_metadata"}
+    for operation in patch["operations"]:
+        if not isinstance(operation, dict) or operation.get("op") not in supported:
+            raise ValueError("unsupported workbook patch operation")
+        if operation["op"] in {"delete_sheet", "rename_sheet", "set_cell", "delete_cell", "set_sheet_property"}:
+            if not isinstance(operation.get("sheet_id"), str) or not operation["sheet_id"]:
+                raise ValueError("operation requires sheet_id")
+        if operation["op"] in {"set_cell", "delete_cell"}:
+            from .workbook import _validate_address
+            _validate_address(operation.get("address"))
+        if operation["op"] == "set_cell" and not isinstance(operation.get("cell"), dict):
+            raise ValueError("set_cell requires cell object")
+        if operation["op"] == "add_sheet" and not isinstance(operation.get("sheet"), dict):
+            raise ValueError("add_sheet requires sheet object")
+
+
 def workbook_digest(workbook: Workbook) -> str:
     raw=json.dumps(workbook.to_dict(),ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -39,7 +64,7 @@ def diff_workbooks(before: Workbook, after: Workbook) -> dict[str,Any]:
             "target_digest":workbook_digest(after),"operations":ops}
 
 def apply_workbook_patch(workbook: Workbook, patch: dict[str,Any], *, verify_target=True) -> Workbook:
-    if patch.get("$aijson")!="1.0" or patch.get("kind")!="workbook_patch": raise ValueError("expected AIJSON workbook_patch")
+    validate_workbook_patch(patch)
     if workbook_digest(workbook)!=patch.get("base_digest"): raise PatchConflict("workbook base digest mismatch")
     data=deepcopy(workbook.to_dict()["workbook"]); sheets=data["sheets"]
     def sheet_by_id(sid):

@@ -104,3 +104,24 @@ export function decodeWorkbook(input: string): Workbook {
   validateWorkbook(value);
   return value;
 }
+
+export type WorkbookPatch = { "$aijson": "1.0"; kind: "workbook_patch"; base_digest: string; target_digest: string; operations: Record<string, unknown>[] };
+export function validateWorkbookPatch(input: unknown): asserts input is WorkbookPatch {
+  if (!input || typeof input !== "object") throw new Error("workbook patch must be an object");
+  const patch = input as Record<string, unknown>;
+  if (patch["$aijson"] !== "1.0" || patch.kind !== "workbook_patch") throw new Error("expected AIJSON 1.0 workbook_patch");
+  for (const key of ["base_digest", "target_digest"]) {
+    if (typeof patch[key] !== "string" || !/^[a-f0-9]{64}$/.test(patch[key] as string)) throw new Error(key + " must be a lowercase SHA-256 hex digest");
+  }
+  if (!Array.isArray(patch.operations)) throw new Error("patch.operations must be an array");
+  const supported = new Set(["add_sheet","delete_sheet","rename_sheet","set_cell","delete_cell","set_sheet_property","set_workbook_metadata"]);
+  for (const operation of patch.operations) {
+    if (!operation || typeof operation !== "object") throw new Error("patch operation must be an object");
+    const op = operation as Record<string, unknown>;
+    if (typeof op.op !== "string" || !supported.has(op.op)) throw new Error("unsupported workbook patch operation");
+    if (["delete_sheet","rename_sheet","set_cell","delete_cell","set_sheet_property"].includes(op.op) && (typeof op.sheet_id !== "string" || !op.sheet_id)) throw new Error("operation requires sheet_id");
+    if (["set_cell","delete_cell"].includes(op.op) && (typeof op.address !== "string" || !validCellAddress(op.address))) throw new Error("cell operation requires a valid A1 address");
+    if (op.op === "set_cell" && (!op.cell || typeof op.cell !== "object")) throw new Error("set_cell requires cell object");
+    if (op.op === "add_sheet" && (!op.sheet || typeof op.sheet !== "object")) throw new Error("add_sheet requires sheet object");
+  }
+}
