@@ -196,3 +196,103 @@ def explain_formula(expression: str) -> dict[str, Any]:
         "structured_references": analysis.get("structured_references", []),
         "calculation": "not_performed",
     }
+
+
+def infer_schema(workbook: Workbook, *, sheet: str, reference: str,
+                 header_row: int = 1) -> dict[str, Any]:
+    """Infer a conservative column schema from an offline worksheet range."""
+    if header_row < 1:
+        raise ValueError("header_row must be positive")
+    result = query_range(workbook, sheet=sheet, reference=reference,
+                         include_formulas=False)
+    values = result["values"]
+    if not values or header_row > len(values):
+        raise ValueError("header_row is outside the selected range")
+    headers = [str(value) if value not in (None, "") else f"column_{index+1}"
+               for index, value in enumerate(values[header_row-1])]
+    fields = []
+    for column_index, name in enumerate(headers):
+        samples = [row[column_index] for row in values[header_row:]
+                   if column_index < len(row) and row[column_index] not in (None, "")]
+        types = set()
+        for value in samples:
+            if isinstance(value, bool):
+                types.add("boolean")
+            elif isinstance(value, (int, float)):
+                types.add("number")
+            elif isinstance(value, str):
+                try:
+                    import datetime as dt
+                    dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    types.add("datetime")
+                except ValueError:
+                    try:
+                        dt.date.fromisoformat(value)
+                        types.add("date")
+                    except ValueError:
+                        types.add("string")
+            else:
+                types.add(type(value).__name__)
+        fields.append({
+            "name": name, "inferred_type": next(iter(types)) if len(types) == 1 else
+            "mixed" if types else "unknown",
+            "observed_types": sorted(types), "non_null_count": len(samples),
+            "null_count": max(0, len(values)-header_row-len(samples)),
+            "distinct_count": len({repr(value) for value in samples}),
+        })
+    return {"source": result["source"], "workbook_digest": result["workbook_digest"],
+            "header_row": header_row, "fields": fields}
+
+
+def validate_range(workbook: Workbook, *, sheet: str, reference: str,
+                   rules: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Run declarative, deterministic data-quality rules over a header-based range."""
+    result = query_range(workbook, sheet=sheet, reference=reference,
+                         include_formulas=False)
+    rows = result["values"]
+    if not rows:
+        raise ValueError("selected range is empty")
+    headers = [str(value) if value not in (None, "") else f"column_{index+1}"
+               for index, value in enumerate(rows[0])]
+    unknown = set(rules) - set(headers)
+    if unknown:
+        raise ValueError("rules refer to unknown columns: " + ", ".join(sorted(unknown)))
+    allowed = {"required", "type", "min", "max", "max_length", "allowed_values"}
+    issues = []
+    for row_index, row in enumerate(rows[1:], 2):
+        for column_index, name in enumerate(headers):
+            if name not in rules:
+                continue
+            rule = rules[name]
+            if not isinstance(rule, dict) or set(rule) - allowed:
+                raise ValueError(f"unsupported validation rule for column {name}")
+            value = row[column_index] if column_index < len(row) else None
+            location = {"sheet": sheet, "cell": f"column:{name}", "row_index": row_index}
+            if rule.get("required") and value in (None, ""):
+                issues.append({**location, "code": "REQUIRED", "message": "value is required"})
+                continue
+            if value in (None, ""):
+                continue
+            expected = rule.get("type")
+            if expected:
+                valid = {
+                    "string": isinstance(value, str),
+                    "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+                    "boolean": isinstance(value, bool),
+                }.get(expected)
+                if valid is None:
+                    raise ValueError(f"unsupported validation type: {expected}")
+                if not valid:
+                    issues.append({**location, "code": "TYPE", "message": f"expected {expected}"})
+                    continue
+            if "min" in rule and isinstance(value, (int, float)) and value < rule["min"]:
+                issues.append({**location, "code": "MIN", "message": f"value is below {rule['min']}"})
+            if "max" in rule and isinstance(value, (int, float)) and value > rule["max"]:
+                issues.append({**location, "code": "MAX", "message": f"value exceeds {rule['max']}"})
+            if "max_length" in rule and isinstance(value, str) and len(value) > rule["max_length"]:
+                issues.append({**location, "code": "MAX_LENGTH", "message": "text is too long"})
+            if "allowed_values" in rule and value not in rule["allowed_values"]:
+                issues.append({**location, "code": "ALLOWED_VALUES", "message": "value is not in the allowed set"})
+    return {"source": result["source"], "workbook_digest": result["workbook_digest"],
+            "checked_rows": max(0, len(rows)-1), "issue_count": len(issues),
+            "valid": not issues, "issues": issues}
