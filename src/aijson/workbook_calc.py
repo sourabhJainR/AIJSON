@@ -103,10 +103,23 @@ class _Parser:
                     return self.resolve(value + ":" + last) if evaluate else None
                 return self.resolve(value) if evaluate else None
             self.take()
-            if value == "IFERROR":
+            if value in {"ISERROR", "ISERR", "ISNA"}:
+                try:
+                    self.expression(0, evaluate=evaluate)
+                    failed = False
+                except FormulaError as exc:
+                    failed = (value != "ISNA" or str(exc) == "#N/A")
+                    if value == "ISNA" and not failed:
+                        raise
+                if self.take() != ("op", ")"):
+                    raise FormulaError("missing closing parenthesis")
+                return failed if evaluate else None
+            if value in {"IFERROR", "IFNA"}:
                 try:
                     first_value = self.expression(0, evaluate=evaluate)
-                except FormulaError:
+                except FormulaError as exc:
+                    if value == "IFNA" and str(exc) != "#N/A":
+                        raise
                     if self.take() != ("op", ","):
                         raise FormulaError("IFERROR expects a fallback value")
                     fallback = self.expression(0, evaluate=evaluate)
@@ -114,7 +127,7 @@ class _Parser:
                         raise FormulaError("missing closing parenthesis")
                     return fallback
                 if self.take() != ("op", ","):
-                    raise FormulaError("IFERROR expects two arguments")
+                    raise FormulaError(f"{value} expects two arguments")
                 self.expression(0, evaluate=False)
                 if self.take() != ("op", ")"):
                     raise FormulaError("missing closing parenthesis")
