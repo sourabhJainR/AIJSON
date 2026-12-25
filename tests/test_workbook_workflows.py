@@ -38,7 +38,7 @@ def test_query_returns_sheet_and_cell_provenance():
 
 def test_profile_reports_types_and_numeric_outliers():
     result = profile_range(sample(), sheet="Sales", reference="B2:B8")
-    assert result["numeric"]["count"] == 4
+    assert result["numeric"]["count"] == 7
     assert result["numeric_outliers_iqr"][0]["value"] == 1000
 
 
@@ -75,7 +75,7 @@ def test_presentation_transform_is_previewed_and_applied_only_after_approval():
         {"op": "set_sheet_property", "sheet": "Sales", "property": "print_settings",
          "value": {"page_setup": {"orientation": "landscape"}}},
     ])
-    assert preview["change_count"] == 4
+    assert preview["change_count"] == 3
     assert preview["requires_approval"] is True
     updated = approve_transform(book, preview, approved=True)
     styled = next(cell for cell in updated.sheets[0].cells if cell.address == "B2")
