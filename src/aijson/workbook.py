@@ -68,6 +68,7 @@ class Cell:
     hyperlink: dict[str, Any] | None = None
     comment: dict[str, Any] | None = None
     extensions: dict[str, Any] = field(default_factory=dict)
+    rich_text: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.address = _validate_address(self.address)
@@ -83,8 +84,8 @@ class Cell:
                 raise TypeError("cell.formula must be a Formula")
         if self.value is None and self.formula is None and not self.extensions:
             raise ValueError("empty cells must be omitted from sparse worksheets")
-        if not isinstance(self.extensions, dict):
-            raise TypeError("cell.extensions must be an object")
+        if not isinstance(self.extensions, dict) or not isinstance(self.rich_text, list):
+            raise TypeError("cell extensions must be an object and rich_text must be a list")
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {"address": self.address}
@@ -98,12 +99,14 @@ class Cell:
                 result[key] = value
         if self.extensions:
             result["extensions"] = self.extensions
+        if self.rich_text:
+            result["rich_text"] = self.rich_text
         return result
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "Cell":
         data = dict(value)
-        known = {"address", "value", "formula", "style_id", "hyperlink", "comment", "extensions"}
+        known = {"address", "value", "formula", "style_id", "hyperlink", "comment", "extensions", "rich_text"}
         unknown = {key: data.pop(key) for key in list(data) if key not in known}
         if unknown:
             data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
@@ -126,6 +129,9 @@ class Sheet:
     conditional_formats: list[dict[str, Any]] = field(default_factory=list)
     drawings: list[dict[str, Any]] = field(default_factory=list)
     extensions: dict[str, Any] = field(default_factory=dict)
+    protection: dict[str, Any] = field(default_factory=dict)
+    print_settings: dict[str, Any] = field(default_factory=dict)
+    conditional_formats: list[dict[str, Any]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.id or not isinstance(self.id, str):
@@ -153,7 +159,7 @@ class Sheet:
             )],
         }
         for key in ("merges", "dimensions", "tables", "validations",
-                    "conditional_formats", "drawings", "extensions"):
+                    "conditional_formats", "drawings", "extensions", "protection", "print_settings"):
             value = getattr(self, key)
             if value:
                 result[key] = value
@@ -163,7 +169,7 @@ class Sheet:
     def from_dict(cls, value: dict[str, Any]) -> "Sheet":
         data = dict(value)
         known = {"id", "name", "cells", "kind", "visibility", "merges", "dimensions",
-                 "tables", "validations", "conditional_formats", "drawings", "extensions"}
+                 "tables", "validations", "conditional_formats", "drawings", "extensions", "protection", "print_settings"}
         unknown = {key: data.pop(key) for key in list(data) if key not in known}
         if unknown:
             data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
@@ -188,7 +194,8 @@ class Workbook:
     date_system: str = "1900"
     locale: str | None = None
     calculation: dict[str, Any] = field(default_factory=dict)
-    styles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    styles: dict[str, Any] = field(default_factory=dict)
+    style_components: dict[str, Any] = field(default_factory=dict)
     defined_names: list[dict[str, Any]] = field(default_factory=list)
     properties: dict[str, Any] = field(default_factory=dict)
     extensions: dict[str, Any] = field(default_factory=dict)
@@ -207,7 +214,7 @@ class Workbook:
             raise ValueError("worksheet IDs must be unique")
         if len(names) != len(set(names)):
             raise ValueError("worksheet names must be unique, case-insensitively")
-        for key in ("calculation", "styles", "properties", "extensions"):
+        for key in ("calculation", "styles", "style_components", "properties", "extensions"):
             if not isinstance(getattr(self, key), dict):
                 raise TypeError(f"workbook.{key} must be an object")
 
@@ -222,7 +229,7 @@ class Workbook:
             },
         }
         data = result["workbook"]
-        for key in ("id", "title", "locale", "calculation", "styles",
+        for key in ("id", "title", "locale", "calculation", "styles", "style_components",
                     "defined_names", "properties", "extensions"):
             value = getattr(self, key)
             if value is not None and value != {} and value != []:
@@ -237,7 +244,7 @@ class Workbook:
             raise ValueError("AIJSON workbook payload must have kind='workbook' and a workbook object")
         data = dict(value["workbook"])
         known = {"sheets", "id", "title", "date_system", "locale", "calculation",
-                 "styles", "defined_names", "properties", "extensions", "version"}
+                 "styles", "style_components", "defined_names", "properties", "extensions", "version"}
         unknown = {key: data.pop(key) for key in list(data) if key not in known}
         if unknown:
             data.setdefault("extensions", {}).setdefault("org.aijson.unknown_fields", {}).update(unknown)
