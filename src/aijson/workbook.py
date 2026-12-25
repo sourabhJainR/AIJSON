@@ -148,6 +148,14 @@ class Sheet:
             raise ValueError(f"duplicate cell address in sheet {self.name}")
         if not all(isinstance(item, str) for item in self.merges):
             raise TypeError("sheet.merges must contain range strings")
+        for key in ("dimensions", "extensions", "protection", "print_settings"):
+            if not isinstance(getattr(self, key), dict):
+                raise TypeError(f"sheet.{key} must be an object")
+        for key in ("tables", "validations", "conditional_formats", "drawings"):
+            if not isinstance(getattr(self, key), list) or not all(
+                isinstance(item, dict) for item in getattr(self, key)
+            ):
+                raise TypeError(f"sheet.{key} must be a list of objects")
 
     def to_dict(self) -> dict[str, Any]:
         result: dict[str, Any] = {
