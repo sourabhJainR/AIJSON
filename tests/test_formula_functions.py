@@ -152,7 +152,7 @@ def test_formula_xlookup_wildcard_and_approximate_match():
     set_value(sheet, "B1", 1)
     set_value(sheet, "B2", 2)
     set_value(sheet, "B3", 3)
-    set_formula(sheet, "D1", '=XLOOKUP("Ap*",A1:A3,B1:B3,,2)')
+    set_formula(sheet, "D1", '=XLOOKUP("Ap*",A1:A3,B1:B3,"none",2)')
     set_formula(sheet, "D2", '=XLOOKUP("Aardvark",A1:A3,B1:B3,"none",-1)')
     results = calculate_sheet(sheet)
     assert results["D1"]["value"] == 1
