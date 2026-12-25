@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { validateEvent } from "../dist/index.js";
+import { validateEvent, validateWorkbook, encodeWorkbook, decodeWorkbook } from "../dist/index.js";
 
 const suite = JSON.parse(readFileSync("../../conformance/vectors/events.json", "utf8"));
 for (const vector of suite.vectors) {
@@ -10,3 +10,15 @@ for (const vector of suite.vectors) {
   }
 }
 console.log(`passed ${suite.vectors.length} shared AIJSON event vectors`);
+
+const workbookSuite = JSON.parse(readFileSync("../../conformance/vectors/workbook.json", "utf8"));
+for (const vector of workbookSuite.vectors) {
+  let accepted = true;
+  try { validateWorkbook(vector.workbook); } catch { accepted = false; }
+  if (accepted !== vector.valid) throw new Error(`workbook vector ${vector.name}: expected valid=${vector.valid}, got ${accepted}`);
+  if (accepted) {
+    const restored = decodeWorkbook(encodeWorkbook(vector.workbook));
+    if (restored.workbook.sheets.length !== vector.workbook.workbook.sheets.length) throw new Error("workbook round-trip mismatch");
+  }
+}
+console.log(`passed ${workbookSuite.vectors.length} shared AIJSON workbook vectors`);

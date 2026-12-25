@@ -36,3 +36,7 @@ __all__ = [
     "iter_range", "append_rows", "filter_rows", "sort_rows",
     "workbook_from_records", "workbook_to_records",
 ]
+
+from .workbook_context import build_formula_graph, render_workbook_context
+
+__all__ += ["build_formula_graph", "render_workbook_context"]

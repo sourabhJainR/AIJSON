@@ -47,3 +47,60 @@ export function decodeEventStream(stream: string): AIEvent[] {
   validateEvents(events);
   return events;
 }
+
+export type WorkbookCellValue = { type: string; value?: unknown; [key: string]: unknown };
+export type WorkbookFormula = { expression: string; dialect?: string; cached_value?: WorkbookCellValue; attributes?: Record<string, unknown>; extensions?: Record<string, unknown> };
+export type WorkbookCell = { address: string; value?: WorkbookCellValue; formula?: WorkbookFormula; style_id?: string; hyperlink?: Record<string, unknown>; comment?: Record<string, unknown>; extensions?: Record<string, unknown> };
+export type WorkbookSheet = { id: string; name: string; kind?: string; visibility?: "visible" | "hidden" | "very_hidden"; cells?: WorkbookCell[]; merges?: string[]; dimensions?: Record<string, unknown>; tables?: Record<string, unknown>[]; validations?: Record<string, unknown>[]; conditional_formats?: Record<string, unknown>[]; drawings?: Record<string, unknown>[]; extensions?: Record<string, unknown> };
+export type Workbook = { "$aijson": "1.0"; kind: "workbook"; workbook: { version?: "1.0"; id?: string; title?: string; date_system?: "1900" | "1904"; locale?: string; sheets: WorkbookSheet[]; calculation?: Record<string, unknown>; styles?: Record<string, unknown>; defined_names?: Record<string, unknown>[]; properties?: Record<string, unknown>; extensions?: Record<string, unknown> } };
+
+function columnNumber(letters: string): number {
+  let value = 0;
+  for (const char of letters.toUpperCase()) value = value * 26 + char.charCodeAt(0) - 64;
+  return value;
+}
+function validCellAddress(address: string): boolean {
+  const match = /^\$?([A-Z]{1,3})\$?([1-9][0-9]*)$/i.exec(address);
+  return !!match && columnNumber(match[1]) <= 16384 && Number(match[2]) <= 1048576;
+}
+export function validateWorkbook(input: unknown): asserts input is Workbook {
+  if (!input || typeof input !== "object") throw new Error("workbook payload must be an object");
+  const root = input as Record<string, unknown>;
+  if (root["$aijson"] !== "1.0" || root.kind !== "workbook" || !root.workbook || typeof root.workbook !== "object") throw new Error("expected AIJSON 1.0 workbook envelope");
+  const data = root.workbook as Record<string, unknown>;
+  if (data.version !== undefined && data.version !== "1.0") throw new Error("unsupported workbook model version");
+  if (data.date_system !== undefined && data.date_system !== "1900" && data.date_system !== "1904") throw new Error("invalid workbook date_system");
+  if (!Array.isArray(data.sheets)) throw new Error("workbook.sheets must be an array");
+  const ids = new Set<string>(), names = new Set<string>();
+  for (const sheetValue of data.sheets) {
+    if (!sheetValue || typeof sheetValue !== "object") throw new Error("sheet must be an object");
+    const sheet = sheetValue as Record<string, unknown>;
+    if (typeof sheet.id !== "string" || !sheet.id.trim()) throw new Error("sheet.id must be non-empty");
+    if (typeof sheet.name !== "string" || !sheet.name || sheet.name.length > 31 || /[\[\]:*?\\/]/.test(sheet.name)) throw new Error("invalid worksheet name");
+    if (ids.has(sheet.id) || names.has(sheet.name.toLocaleLowerCase("en-US"))) throw new Error("worksheet IDs and names must be unique");
+    ids.add(sheet.id); names.add(sheet.name.toLocaleLowerCase("en-US"));
+    if (sheet.visibility !== undefined && !["visible", "hidden", "very_hidden"].includes(String(sheet.visibility))) throw new Error("invalid sheet visibility");
+    const cells = sheet.cells ?? [];
+    if (!Array.isArray(cells)) throw new Error("sheet.cells must be an array");
+    const addresses = new Set<string>();
+    for (const cellValue of cells) {
+      if (!cellValue || typeof cellValue !== "object") throw new Error("cell must be an object");
+      const cell = cellValue as Record<string, unknown>;
+      if (typeof cell.address !== "string" || !validCellAddress(cell.address)) throw new Error("invalid or out-of-bounds A1 cell address");
+      const address = cell.address.replaceAll("$", "").toUpperCase().replace(/([A-Z]+)0*([1-9][0-9]*)/, "$1$2");
+      if (addresses.has(address)) throw new Error("duplicate cell address");
+      addresses.add(address);
+      if (cell.value !== undefined && (!cell.value || typeof cell.value !== "object" || typeof (cell.value as Record<string, unknown>).type !== "string")) throw new Error("cell.value must be a typed value object");
+      if (cell.formula !== undefined && (!cell.formula || typeof cell.formula !== "object" || typeof (cell.formula as Record<string, unknown>).expression !== "string" || !(cell.formula as Record<string, unknown>).expression)) throw new Error("formula.expression must be non-empty");
+    }
+  }
+}
+export function encodeWorkbook(workbook: Workbook): string {
+  validateWorkbook(workbook);
+  return JSON.stringify(workbook);
+}
+export function decodeWorkbook(input: string): Workbook {
+  const value: unknown = JSON.parse(input);
+  validateWorkbook(value);
+  return value;
+}

@@ -129,3 +129,12 @@ Formula cells MAY be represented in record data as the inert object `{"$formula"
 The profile MAY preserve merged ranges, freeze panes, gridline visibility, zoom and worksheet visibility. Unsupported workbook features MUST NOT be silently represented as preserved. Implementations SHOULD expose an explicit loss report when exporting features they cannot retain.
 
 Token cost SHOULD be measured on the compact serialized layout actually sent to a model. The Python helper `estimate_layout_tokens` uses the requested model tokenizer when the optional `tokenizer` dependency is installed; otherwise it returns a clearly labelled byte-based estimate. Token counts are model/tokenizer-specific and MUST NOT be treated as universal.
+
+
+## 13 AI workbook context profile
+
+The workbook context profile is a read-only projection of a canonical workbook for model prompts, agents and renderers. It MUST NOT replace or mutate the source workbook. The profile uses compact cell members: `a` (A1 address), `v` (typed value), `f` (formula source), `r` (cached result), `d` (direct dependencies), `s` (style reference), `h` (hyperlink) and `c` (comment). Implementations MUST omit absent members and MUST NOT repeat sheet-level layout on every cell.
+
+The default visibility policy MUST retain hidden row and column data for analytical use and describe hidden coordinates once in sheet layout metadata. A visual-only projection MAY omit hidden cells, but MUST identify that policy in its result. The projection SHOULD support sheet and range selection, deterministic cell ordering and an explicit token budget. Token counts MUST be measured on the exact serialized projection with a named tokenizer where available; estimates MUST be labelled and MUST NOT be presented as exact.
+
+Formula dependency indexes MUST retain original formula expressions. Direct dependencies SHOULD be fully qualified by worksheet. Range expansion MUST be bounded; large ranges SHOULD remain compact range references. Implementations SHOULD report cycles and unresolved or unexpanded ranges. Dependency extraction is advisory and MUST NOT evaluate formulas.
