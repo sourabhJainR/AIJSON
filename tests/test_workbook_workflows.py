@@ -78,6 +78,9 @@ def test_presentation_transform_is_previewed_and_applied_only_after_approval():
     assert preview["change_count"] == 3
     assert preview["requires_approval"] is True
     updated = approve_transform(book, preview, approved=True)
+    from aijson import apply_workbook_patch, workbook_digest
+    restored = apply_workbook_patch(updated, preview["undo_patch"])
+    assert workbook_digest(restored) == workbook_digest(book)
     styled = next(cell for cell in updated.sheets[0].cells if cell.address == "B2")
     annotated = next(cell for cell in updated.sheets[0].cells if cell.address == "A2")
     assert styled.style_id == "4"
