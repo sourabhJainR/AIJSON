@@ -107,6 +107,10 @@ class _Parser:
                     raise FormulaError("#VALUE!") from exc
             else:
                 left = None
+        while self.peek() == ("op", "%"):
+            self.take()
+            if evaluate:
+                left = _number(left) / 100
         return left
 
     def primary(self, *, evaluate: bool = True) -> Any:
@@ -193,7 +197,7 @@ class _Parser:
                 raise FormulaError("missing closing parenthesis")
             return self.call(value, args) if evaluate else None
         if kind == "op" and value in {"+", "-"}:
-            operand = self.expression(6, evaluate=evaluate)
+            operand = self.expression(5, evaluate=evaluate)
             return (operand if value == "+" else -_number(operand)) if evaluate else None
         if kind == "op" and value == "(":
             result = self.expression(0, evaluate=evaluate)
