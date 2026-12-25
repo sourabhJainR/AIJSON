@@ -57,7 +57,7 @@ def translate_formula(expression: str, rows: int=0, columns: int=0) -> str:
 def analyze_formula(expression: str, defined_names: dict[str, Any] | None = None) -> dict[str,Any]:
     tokens=tokenize_formula(expression); functions=[]; named=[]; structured=[]; external=[]
     names={key.casefold():value for key,value in (defined_names or {}).items()}
-    for i,item in enumerate(tokens[:-1]):
+    for i,item in enumerate(tokens):
         if item["type"] in {"identifier_or_function","volatile_function"}:
             nxt=next((x for x in tokens[i+1:] if x["type"]!="whitespace"),None)
             if nxt and nxt["value"]=="(": functions.append(item["value"].upper())
