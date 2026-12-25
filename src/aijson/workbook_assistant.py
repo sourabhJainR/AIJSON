@@ -112,11 +112,15 @@ class GoogleSheetsConnector:
     """Google Sheets v4 resource adapter using host-supplied authenticated transport."""
 
     def __init__(self, transport: GoogleSheetsTransport):
+        if not callable(getattr(transport, "read_resource", None)) or not callable(
+            getattr(transport, "write_resource", None)
+        ):
+            raise TypeError("transport must provide callable read_resource and write_resource methods")
         self.transport = transport
 
     @staticmethod
     def _credentials(credentials: Any) -> None:
-        if credentials is None or credentials == {} or credentials == "":
+        if credentials is None or not credentials:
             raise PermissionError("explicit Google Sheets credentials are required")
 
     def read_workbook(self, spreadsheet_id: str, *, credentials: Any):
