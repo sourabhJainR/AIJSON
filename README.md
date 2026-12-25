@@ -35,3 +35,42 @@ The XLSX adapter preserves sparse worksheet presentation metadata alongside reco
 Formula cells are retained as inert `{"$formula":"=A1+B1"}` values. AIJSON also records direct cell-reference dependencies as a derived index, so downstream tools can trace cross-cell relationships without reparsing every formula. Import/export never recalculates formulas. The optional `estimate_layout_tokens(layout, model=...)` helper measures the compact layout payload with tiktoken when installed and otherwise reports a labelled byte-based estimate.
 
 Install XLSX support with `pip install aijson[xlsx]`; install model-aware token counting with `pip install aijson[tokenizer]`.
+
+AIJSON includes a versioned workbook model separate from the existing event and record APIs. It represents multiple sheets, sparse typed cells, formulas, cached formula results, styles, merges, validations, tables, dimensions and extension metadata.
+
+Install XLSX support:
+
+```bash
+pip install "aijson[xlsx]"
+```
+
+Import and export a complete workbook:
+
+```bash
+aijson workbook import-xlsx source.xlsx workbook.aijson.json
+aijson workbook export-xlsx workbook.aijson.json output.xlsx
+```
+
+Python API:
+
+```python
+from aijson import (
+    read_workbook_xlsx, write_workbook_xlsx, set_value, set_formula,
+    calculate_sheet, workbook_to_records,
+)
+
+workbook, import_report = read_workbook_xlsx("source.xlsx")
+sheet = workbook.sheets[0]
+set_value(sheet, "A1", "Updated")
+set_formula(sheet, "D2", "=SUM(B2:C2)")
+
+# Formula calculation is opt-in and supports a documented subset only.
+calculated = calculate_sheet(sheet)
+export_report = write_workbook_xlsx(workbook, "output.xlsx")
+```
+
+Unchanged imported workbooks can be emitted byte-for-byte using the retained opaque OOXML package. This preserves features that are not yet editable in the canonical model, including drawings and vendor-specific parts. Once a workbook is edited, the adapter rebuilds the supported workbook model and reports opaque features it cannot carry forward. Use `strict=True` or `--strict` to refuse a potentially lossy rebuild.
+
+The formula engine is intentionally restricted and opt-in. It supports arithmetic, comparisons, ranges, and a small set of functions such as SUM, AVERAGE, MIN, MAX, COUNT, IF, AND, OR, ABS, ROUND, LEN and CONCAT. Unsupported functions return typed errors. It does not execute macros, external links, web functions or arbitrary code. It is not yet a complete Excel calculation engine.
+
+The XLSX reader enforces compressed package, uncompressed package, ZIP-entry, compression-ratio and worksheet-cell limits. Formulas are imported as source expressions and are never evaluated during import. Formula cached results may not be available from the XLSX library. See [the spreadsheet model](docs/SPREADSHEET_MODEL.md), [compatibility roadmap](docs/SPREADSHEET_COMPATIBILITY_ROADMAP.md) and [security requirements](docs/SPREADSHEET_SECURITY.md) for exact compatibility boundaries.
