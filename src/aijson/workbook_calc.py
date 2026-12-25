@@ -345,6 +345,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
                     target_sheet, addresses = structured_reference_cells(
                         workbook, current_sheet=current_sheet, current_address=current_address,
                         table_name=table_name, column_name=column_name, qualifier=qualifier)
+                    if len(addresses) > max_range_cells:
+                        raise FormulaError("structured table range exceeds the configured cell limit")
                     rows = []
                     for target_address in addresses:
                         item = calculate(target_sheet, target_address)
