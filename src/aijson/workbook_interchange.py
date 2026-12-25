@@ -8,10 +8,10 @@ from __future__ import annotations
 import csv
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Iterable, Iterator, TextIO
+from typing import Iterator, TextIO
 
 from .workbook import ConversionIssue, ConversionReport, Sheet, Workbook
-from .workbook_ops import append_rows, get_cell, set_value
+from .workbook_ops import append_rows, set_value
 
 
 def iter_delimited_rows(source: str | Path | TextIO, *, delimiter: str = ",",
