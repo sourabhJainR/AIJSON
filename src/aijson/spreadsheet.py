@@ -9,7 +9,7 @@ import json
 import re
 from typing import Any
 
-_CELL_REF = re.compile(r"(?<![A-Z0-9_])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?![A-Z0-9_])(?!\\s*\\()", re.I)
+_CELL_REF = re.compile(r"(?<![A-Z0-9_])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?(\$?[A-Z]{1,3}\$?[1-9][0-9]*)(?![A-Z0-9_])(?!\s*\()", re.I)
 
 
 def formula_dependencies(formulas: dict[str, str]) -> dict[str, list[str]]:

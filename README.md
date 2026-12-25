@@ -74,3 +74,27 @@ Unchanged imported workbooks can be emitted byte-for-byte using the retained opa
 The formula engine is intentionally restricted and opt-in. It supports arithmetic, comparisons, ranges, and a small set of functions such as SUM, AVERAGE, MIN, MAX, COUNT, IF, AND, OR, ABS, ROUND, LEN and CONCAT. Unsupported functions return typed errors. It does not execute macros, external links, web functions or arbitrary code. It is not yet a complete Excel calculation engine.
 
 The XLSX reader enforces compressed package, uncompressed package, ZIP-entry, compression-ratio and worksheet-cell limits. Formulas are imported as source expressions and are never evaluated during import. Formula cached results may not be available from the XLSX library. See [the spreadsheet model](docs/SPREADSHEET_MODEL.md), [compatibility roadmap](docs/SPREADSHEET_COMPATIBILITY_ROADMAP.md) and [security requirements](docs/SPREADSHEET_SECURITY.md) for exact compatibility boundaries.
+
+
+## AI-ready workbook context and formula lineage
+
+The canonical workbook model is separate from flat record conversion. For AI prompts and renderers, use a compact projection rather than serializing the entire workbook:
+
+```python
+from aijson import read_workbook_xlsx, render_workbook_context, build_formula_graph
+
+workbook, import_report = read_workbook_xlsx("forecast.xlsx")
+context, budget = render_workbook_context(
+    workbook,
+    sheets=["Forecast", "Assumptions"],
+    ranges={"Forecast": "A1:H40"},
+    visibility="all",       # hidden data stays available to the model
+    max_tokens=6000,
+    model="gpt-4o",
+)
+graph = build_formula_graph(workbook)
+```
+
+The projection uses short cell keys, emits layout metadata once per sheet, retains formulas and cached results separately, and attaches formula dependencies. Hidden rows and columns are included by default and identified in the layout block; use `visibility="visible"` only when an Excel-faithful visual projection is intended. Token budgets are measured against the serialized projection using the requested tokenizer when available, with an explicitly labelled estimate otherwise. The report identifies truncation and omitted cells.
+
+Formula lineage resolves local and cross-sheet A1 references, quoted sheet names, ranges, dependents and cycles. It is an index over formula text, not a calculation engine. Formula execution remains opt-in through the restricted calculator.

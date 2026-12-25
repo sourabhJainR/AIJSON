@@ -78,3 +78,108 @@ pub fn decode_event_stream(input: &str) -> Result<Vec<AIEvent>, String> {
     validate_events(&events, false)?;
     Ok(events)
 }
+
+
+/// Validate the shared AIJSON 1.0 workbook envelope and its sparse cell coordinates.
+pub fn validate_workbook_json(input: &str) -> Result<(), String> {
+    let root: Value = serde_json::from_str(input).map_err(|e| e.to_string())?;
+    if root.get("$aijson") != Some(&Value::String("1.0".into()))
+        || root.get("kind") != Some(&Value::String("workbook".into())) {
+        return Err("expected AIJSON 1.0 workbook envelope".into());
+    }
+    let data = root.get("workbook").and_then(Value::as_object)
+        .ok_or("workbook must be an object")?;
+    if data.get("version").and_then(Value::as_str).unwrap_or("1.0") != "1.0" {
+        return Err("unsupported workbook model version".into());
+    }
+    if let Some(date_system) = data.get("date_system").and_then(Value::as_str) {
+        if date_system != "1900" && date_system != "1904" {
+            return Err("invalid workbook date_system".into());
+        }
+    }
+    let sheets = data.get("sheets").and_then(Value::as_array)
+        .ok_or("workbook.sheets must be an array")?;
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    for sheet in sheets {
+        let id = sheet.get("id").and_then(Value::as_str).filter(|s| !s.trim().is_empty())
+            .ok_or("sheet.id must be non-empty")?;
+        let name = sheet.get("name").and_then(Value::as_str).filter(|s| !s.is_empty())
+            .ok_or("sheet.name must be non-empty")?;
+        if name.chars().count() > 31 || name.chars().any(|c| "[]:*?/\\".contains(c)) {
+            return Err(format!("invalid worksheet name: {name}"));
+        }
+        if !ids.insert(id.to_string()) || !names.insert(name.to_lowercase()) {
+            return Err("worksheet IDs and names must be unique".into());
+        }
+        if let Some(visibility) = sheet.get("visibility").and_then(Value::as_str) {
+            if !["visible", "hidden", "very_hidden"].contains(&visibility) {
+                return Err("invalid sheet visibility".into());
+            }
+        }
+        let cells = sheet.get("cells").and_then(Value::as_array);
+        let mut addresses = HashSet::new();
+        if let Some(cells) = cells {
+            for cell in cells {
+                let address = cell.get("address").and_then(Value::as_str)
+                    .ok_or("cell.address must be a string")?;
+                let normalized = normalize_a1(address)?;
+                if !addresses.insert(normalized) {
+                    return Err("duplicate cell address".into());
+                }
+                if let Some(value) = cell.get("value") {
+                    if !value.is_object() || value.get("type").and_then(Value::as_str).is_none() {
+                        return Err("cell.value must be a typed value object".into());
+                    }
+                }
+                if let Some(formula) = cell.get("formula") {
+                    if formula.get("expression").and_then(Value::as_str)
+                        .filter(|s| !s.is_empty()).is_none() {
+                        return Err("formula.expression must be non-empty".into());
+                    }
+                }
+            }
+        } else if sheet.get("cells").is_some() {
+            return Err("sheet.cells must be an array".into());
+        }
+    }
+    Ok(())
+}
+
+fn normalize_a1(address: &str) -> Result<String, String> {
+    let chars: Vec<char> = address.chars().collect();
+    let mut i = 0;
+    if chars.get(i) == Some(&'$') { i += 1; }
+    let start = i;
+    while i < chars.len() && chars[i].is_ascii_alphabetic() { i += 1; }
+    if i == start || i - start > 3 { return Err("invalid A1 cell address".into()); }
+    let column: String = chars[start..i].iter().collect::<String>().to_uppercase();
+    if chars.get(i) == Some(&'$') { i += 1; }
+    let row_start = i;
+    while i < chars.len() && chars[i].is_ascii_digit() { i += 1; }
+    if i == row_start || i != chars.len() { return Err("invalid A1 cell address".into()); }
+    let row: String = chars[row_start..i].iter().collect();
+    if row.starts_with('0') { return Err("invalid A1 cell address".into()); }
+    let mut col_num: u32 = 0;
+    for ch in column.chars() { col_num = col_num * 26 + (ch as u32 - 'A' as u32 + 1); }
+    let row_num: u32 = row.parse().map_err(|_| "invalid A1 cell address")?;
+    if col_num > 16384 || row_num == 0 || row_num > 1048576 {
+        return Err("cell address exceeds Excel worksheet limits".into());
+    }
+    Ok(format!("{column}{row_num}"))
+}
+
+#[cfg(test)]
+mod workbook_conformance_tests {
+    use super::validate_workbook_json;
+
+    #[test]
+    fn shared_workbook_vectors() {
+        let suite: serde_json::Value = serde_json::from_str(include_str!("../../../conformance/vectors/workbook.json")).unwrap();
+        for vector in suite["vectors"].as_array().unwrap() {
+            let payload = vector["workbook"].to_string();
+            let result = validate_workbook_json(&payload);
+            assert_eq!(result.is_ok(), vector["valid"].as_bool().unwrap(), "{}", vector["name"]);
+        }
+    }
+}

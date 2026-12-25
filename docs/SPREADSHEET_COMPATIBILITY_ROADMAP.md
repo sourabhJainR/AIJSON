@@ -4,7 +4,7 @@ This roadmap defines a path from the current flat XLSX table converter to a modu
 
 ## Current baseline
 
-The existing `from_xlsx` / `to_xlsx` converter reads one selected worksheet into flat records and writes records into one worksheet. It does not provide a workbook-level representation and therefore cannot promise round-trip fidelity for formulas, styles, multiple sheets, charts, names, validations, merges or workbook package parts.
+The repository now has a versioned workbook model, multi-sheet XLSX import/export, sparse typed cells, formulas, styles, validations, tables, dimensions, visibility, conversion reports, security limits and opaque OOXML preservation for unchanged workbooks. The legacy `from_xlsx` / `to_xlsx` functions remain single-sheet tabular convenience adapters. The new `read_workbook_xlsx` / `write_workbook_xlsx` APIs own workbook fidelity. Formula cached values are not reconstructed by the current openpyxl adapter. Edited-workbook preservation of opaque package parts (drawings, charts, macros and vendor extensions) remains incomplete and is reported as unsupported.
 
 ## Workstreams
 

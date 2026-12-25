@@ -199,12 +199,7 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                 "source_suffix": Path(source).suffix.lower(),
             }
             report.preserved.append("original OOXML package (opaque, inert)")
-        # Excel requires at least one visible worksheet. Keep source visibility when
-    # possible, but make the first exported sheet visible if every sheet is hidden.
-    if book.worksheets and not any(ws.sheet_state == "visible" for ws in book.worksheets):
-        book.worksheets[0].sheet_state = "visible"
-        report.transformed.append("first worksheet made visible (Excel workbook requirement)")
-    report.preserved.extend(["worksheets", "cell values", "formula expressions",
+        report.preserved.extend(["worksheets", "cell values", "formula expressions",
                                  "merged ranges", "visibility", "row/column dimensions",
                                  "freeze panes", "data validations", "defined names", "styles"])
         report.warnings.append(ConversionIssue(
@@ -328,6 +323,11 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
             except (KeyError, TypeError, ValueError) as exc:
                 report.unsupported.append(ConversionIssue("TABLE_NOT_RESTORED",
                     str(exc), path=sheet.name, source_feature="table"))
+    # Excel requires at least one visible worksheet. Keep source visibility when
+    # possible, but make the first exported sheet visible if every sheet is hidden.
+    if book.worksheets and not any(ws.sheet_state == "visible" for ws in book.worksheets):
+        book.worksheets[0].sheet_state = "visible"
+        report.transformed.append("first worksheet made visible (Excel workbook requirement)")
     report.preserved.extend(["worksheets", "cell values", "formula expressions",
                              "styles", "merged ranges", "dimensions", "validations", "tables"])
     if opaque.get("source_package_b64"):
