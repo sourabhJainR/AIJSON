@@ -246,6 +246,8 @@ def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") ->
             value = record.data.get(name)
             if isinstance(value, dict) and set(value) == {"$formula"}:
                 value = value["$formula"]
+            else:
+                value = _xlsx_output_value(value)
             worksheet.cell(row_idx, col_idx, value)
     from .spreadsheet import apply_layout
     apply_layout(worksheet, layout)
@@ -298,6 +300,17 @@ def to_yaml(document: Document, target: str | Path | TextIO | None = None, *,
     else:
         target.write(content)
     return None
+
+
+def _xlsx_output_value(value: Any) -> Any:
+    """Convert AIJSON typed values and containers into values accepted by openpyxl."""
+    if isinstance(value, dict) and value.get("$type") in {"date", "datetime", "time"}:
+        parser = {"date": dt.date.fromisoformat, "datetime": dt.datetime.fromisoformat,
+                  "time": dt.time.fromisoformat}[value["$type"]]
+        return parser(value["value"])
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return value
 
 
 def _normalize_xlsx_value(value: Any) -> Any:
