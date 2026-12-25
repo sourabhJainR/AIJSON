@@ -185,36 +185,75 @@ def _value_to_element(parent: ET.Element, key: str, value: Any) -> None:
 
 def from_xlsx(source: str | Path, *, sheet: str | int = 0,
               header_row: int = 1, data_only: bool = False) -> Document:
+    """Import a worksheet and retain sparse, non-default layout plus formula lineage."""
     try:
         from openpyxl import load_workbook
+        from openpyxl.utils import get_column_letter
     except ImportError as exc:
         raise ImportError("XLSX support requires: pip install aijson[xlsx]") from exc
-    workbook = load_workbook(source, read_only=True, data_only=data_only)
+    workbook = load_workbook(source, read_only=False, data_only=data_only)
     try:
         worksheet = workbook.worksheets[sheet] if isinstance(sheet, int) else workbook[sheet]
-        rows = worksheet.iter_rows(min_row=header_row, values_only=True)
-        headers = next(rows, ())
+        max_col = max(worksheet.max_column, 1)
+        headers = [worksheet.cell(header_row, col).value for col in range(1, max_col + 1)]
         names = [str(value) if value is not None else f"column_{i + 1}" for i, value in enumerate(headers)]
-        records = []
-        for index, row in enumerate(rows, 1):
-            records.append(Record({name: _normalize_xlsx_value(value) for name, value in zip(names, row)}, id=str(index)))
-        return Document(records=records, metadata={"source_format": "xlsx", "sheet": worksheet.title})
+        records, formulas = [], {}
+        for row_idx in range(header_row + 1, worksheet.max_row + 1):
+            values = {}
+            for col_idx, name in enumerate(names, 1):
+                cell = worksheet.cell(row_idx, col_idx)
+                value = _normalize_xlsx_value(cell.value)
+                if isinstance(value, str) and value.startswith("=") and not data_only:
+                    formulas[cell.coordinate] = value
+                    value = {"$formula": value}
+                values[name] = value
+            if any(value is not None for value in values.values()):
+                records.append(Record(values, id=str(row_idx)))
+        from .spreadsheet import capture_layout, formula_dependencies
+        layout = capture_layout(worksheet, header_row=header_row, headers=names)
+        if formulas:
+            layout["formulas"] = formulas
+            deps = formula_dependencies(formulas)
+            if deps:
+                layout["dependencies"] = deps
+        metadata = {"source_format": "xlsx", "sheet": worksheet.title,
+                    "spreadsheet": {"version": 1, "sheets": {worksheet.title: layout}}}
+        return Document(records=records, metadata=metadata)
     finally:
         workbook.close()
 
 
 def to_xlsx(document: Document, target: str | Path, *, sheet: str = "AIJSON") -> None:
+    """Export records and restore any sparse worksheet layout captured by from_xlsx."""
     try:
         from openpyxl import Workbook
+        from openpyxl.utils import get_column_letter
     except ImportError as exc:
         raise ImportError("XLSX support requires: pip install aijson[xlsx]") from exc
-    columns = list(dict.fromkeys(key for record in document.records for key in record.data))
-    workbook = Workbook(write_only=True)
-    worksheet = workbook.create_sheet(title=sheet[:31])
-    worksheet.append(columns)
-    for record in document.records:
-        worksheet.append([_cell(record.data.get(key)) for key in columns])
+    workbook = Workbook()
+    worksheet = workbook.active
+    layout_root = document.metadata.get("spreadsheet", {})
+    layouts = layout_root.get("sheets", {}) if isinstance(layout_root, dict) else {}
+    layout = layouts.get(document.metadata.get("sheet", sheet), {}) if isinstance(layouts, dict) else {}
+    columns = layout.get("headers") or list(dict.fromkeys(key for record in document.records for key in record.data))
+    header_row = int(layout.get("header_row", 1))
+    for col_idx, name in enumerate(columns, 1):
+        worksheet.cell(header_row, col_idx, name)
+    row_map = layout.get("record_rows", {})
+    for index, record in enumerate(document.records):
+        row_idx = int(row_map.get(record.id, header_row + index + 1))
+        for col_idx, name in enumerate(columns, 1):
+            value = record.data.get(name)
+            if isinstance(value, dict) and set(value) == {"$formula"}:
+                value = value["$formula"]
+            else:
+                value = _xlsx_output_value(value)
+            worksheet.cell(row_idx, col_idx, value)
+    from .spreadsheet import apply_layout
+    apply_layout(worksheet, layout)
+    worksheet.title = (layout.get("title") or sheet)[:31]
     workbook.save(target)
+    workbook.close()
 
 
 def from_yaml(source: str | Path | TextIO, *, encoding: str = "utf-8") -> Document:
@@ -261,6 +300,17 @@ def to_yaml(document: Document, target: str | Path | TextIO | None = None, *,
     else:
         target.write(content)
     return None
+
+
+def _xlsx_output_value(value: Any) -> Any:
+    """Convert AIJSON typed values and containers into values accepted by openpyxl."""
+    if isinstance(value, dict) and value.get("$type") in {"date", "datetime", "time"}:
+        parser = {"date": dt.date.fromisoformat, "datetime": dt.datetime.fromisoformat,
+                  "time": dt.time.fromisoformat}[value["$type"]]
+        return parser(value["value"])
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return value
 
 
 def _normalize_xlsx_value(value: Any) -> Any:
