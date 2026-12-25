@@ -49,6 +49,7 @@ class _Parser:
             position = match.end()
         self.tokens.append(("eof", ""))
         self.index = 0
+        self.paren_depth = 0
         self.parse_depth = 0
         self.max_parse_depth = 256
 
@@ -58,7 +59,18 @@ class _Parser:
     def take(self) -> tuple[str, str]:
         token = self.peek()
         self.index += 1
+        if token == ("op", "("):
+            self.paren_depth += 1
+        elif token == ("op", ")"):
+            self.paren_depth = max(0, self.paren_depth - 1)
         return token
+
+    def skip_to_delimiter(self, base_depth: int, delimiters: set[tuple[str, str]]) -> tuple[str, str]:
+        while self.peek()[0] != "eof":
+            if self.paren_depth == base_depth and self.peek() in delimiters:
+                return self.peek()
+            self.take()
+        return self.peek()
 
     def parse(self) -> Any:
         value = self.expression(0)
@@ -116,20 +128,26 @@ class _Parser:
                 return self.resolve(value) if evaluate else None
             self.take()
             if value in {"ISERROR", "ISERR", "ISNA"}:
+                base_depth = self.paren_depth
                 try:
                     self.expression(0, evaluate=evaluate)
                     failed = False
                 except FormulaError as exc:
                     failed = (str(exc) != "#N/A") if value == "ISERR" else (str(exc) == "#N/A") if value == "ISNA" else True
+                    self.skip_to_delimiter(base_depth, {("op", ")")})
                 if self.take() != ("op", ")"):
                     raise FormulaError("missing closing parenthesis")
                 return failed if evaluate else None
             if value in {"IFERROR", "IFNA"}:
+                base_depth = self.paren_depth
                 try:
                     first_value = self.expression(0, evaluate=evaluate)
                 except FormulaError as exc:
                     if value == "IFNA" and str(exc) != "#N/A":
                         raise
+                    delimiter = self.skip_to_delimiter(base_depth, {("op", ","), ("op", ")")})
+                    if delimiter != ("op", ","):
+                        raise FormulaError(f"{value} requires a fallback value")
                     if self.take() != ("op", ","):
                         raise FormulaError("IFERROR expects a fallback value")
                     fallback = self.expression(0, evaluate=evaluate)
