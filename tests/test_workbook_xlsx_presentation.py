@@ -138,3 +138,22 @@ def test_xlsx_round_trips_embedded_image_bytes_and_anchor(tmp_path):
     assert len(loaded.active._images) == 1
     assert loaded.active._images[0].width == 3
     assert loaded.active._images[0].height == 2
+
+
+def test_edited_xlsx_reports_each_unsupported_opaque_part_and_strict_blocks(tmp_path):
+    import zipfile
+    from aijson import set_value
+
+    source, output = tmp_path / "opaque-pivot.xlsx", tmp_path / "edited-pivot.xlsx"
+    book = OpenpyxlWorkbook()
+    book.active["A1"] = 1
+    book.save(source)
+    with zipfile.ZipFile(source, "a") as archive:
+        archive.writestr("xl/pivotCache/pivotCacheDefinition1.xml", "<pivotCacheDefinition/>")
+    model, _ = read_workbook_xlsx(source, preserve_package=True)
+    set_value(model.sheets[0], "A1", 2)
+    with pytest.raises(ValueError, match="pivotCacheDefinition1.xml"):
+        write_workbook_xlsx(model, output, strict=True)
+    report = write_workbook_xlsx(model, output, strict=False)
+    assert any(issue.path == "xl/pivotCache/pivotCacheDefinition1.xml"
+               for issue in report.unsupported)
