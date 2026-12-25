@@ -98,3 +98,22 @@ graph = build_formula_graph(workbook)
 The projection uses short cell keys, emits layout metadata once per sheet, retains formulas and cached results separately, and attaches formula dependencies. Hidden rows and columns are included by default and identified in the layout block; use `visibility="visible"` only when an Excel-faithful visual projection is intended. Token budgets are measured against the serialized projection using the requested tokenizer when available, with an explicitly labelled estimate otherwise. The report identifies truncation and omitted cells.
 
 Formula lineage resolves local and cross-sheet A1 references, quoted sheet names, ranges, dependents and cycles. It is an index over formula text, not a calculation engine. Formula execution remains opt-in through the restricted calculator.
+
+
+## Workbook intelligence and interoperability
+
+- **Semantic patches:** deterministic cell-level diffs, SHA-256 revision digests, stale-base rejection, per-operation preconditions and inverse patches for undo.
+- **Formula intelligence:** lexical tokens, volatile/external-reference flags, copy/fill translation respecting absolute references, dependency impact and cycle reporting. Analysis does not evaluate formulas.
+- **ODS:** optional scalar workbook adapter (`pip install aijson[ods]`) with explicit loss reporting.
+- **Google Sheets:** pure mapping to/from Sheets v4 resource JSON. The host application supplies OAuth, permissions and API transport; this library does not upload or create remote spreadsheets.
+- **Benchmarks:** `python -m benchmarks.workbook_benchmark --rows 1000 --columns 12` measures bytes, tokenizer-specific token counts, parse time and representation fidelity. It does not claim model answer accuracy.
+
+```python
+from aijson import diff_workbooks, apply_workbook_patch, invert_workbook_patch
+patch = diff_workbooks(original, edited)
+updated = apply_workbook_patch(original, patch)  # stale base revisions are rejected
+undo = invert_workbook_patch(original, patch)
+restored = apply_workbook_patch(updated, undo)
+```
+
+A defensible task-quality benchmark is separate from serialization size: it requires labelled workbook questions and model/provider runs with fixed prompts and scoring.

@@ -19,6 +19,7 @@ aijson = "aijson.cli:main"
 
 [project.optional-dependencies]
 xlsx = ["openpyxl>=3.1"]
+ods = ["odfpy>=1.4.1"]
 xml = []
 yaml = ["PyYAML>=6.0"]
 toon = ["toon-format>=1.0"]

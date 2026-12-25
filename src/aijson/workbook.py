@@ -231,6 +231,8 @@ class Workbook:
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "Workbook":
+        if value.get("$aijson") != "1.0":
+            raise ValueError("unsupported or missing AIJSON envelope version")
         if value.get("kind") != "workbook" or not isinstance(value.get("workbook"), dict):
             raise ValueError("AIJSON workbook payload must have kind='workbook' and a workbook object")
         data = dict(value["workbook"])

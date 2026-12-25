@@ -1,0 +1,85 @@
+"""Conflict-aware deterministic workbook patches."""
+from __future__ import annotations
+import hashlib, json
+from copy import deepcopy
+from typing import Any
+from .workbook import Workbook
+
+class PatchConflict(ValueError):
+    """Patch base or operation precondition no longer matches."""
+
+def workbook_digest(workbook: Workbook) -> str:
+    raw=json.dumps(workbook.to_dict(),ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+def _cells(sheet):
+    return {c["address"]:c for c in sheet.get("cells",[])}
+
+def diff_workbooks(before: Workbook, after: Workbook) -> dict[str,Any]:
+    a,b=before.to_dict()["workbook"],after.to_dict()["workbook"]
+    old={s["id"]:s for s in a["sheets"]}; new={s["id"]:s for s in b["sheets"]}
+    ops=[]
+    for sid in sorted(set(old)|set(new)):
+        x,y=old.get(sid),new.get(sid)
+        if x is None: ops.append({"op":"add_sheet","sheet":deepcopy(y)}); continue
+        if y is None: ops.append({"op":"delete_sheet","sheet_id":sid,"expected_name":x["name"]}); continue
+        if x["name"]!=y["name"]: ops.append({"op":"rename_sheet","sheet_id":sid,"from":x["name"],"to":y["name"]})
+        xc,yc=_cells(x),_cells(y)
+        for address in sorted(set(xc)|set(yc)):
+            if xc.get(address)==yc.get(address): continue
+            if address not in yc: ops.append({"op":"delete_cell","sheet_id":sid,"address":address,"before":xc[address]})
+            else: ops.append({"op":"set_cell","sheet_id":sid,"address":address,"before":xc.get(address),"cell":yc[address]})
+        for key in sorted((set(x)|set(y))-{"id","name","cells"}):
+            if x.get(key)!=y.get(key):
+                ops.append({"op":"set_sheet_property","sheet_id":sid,"property":key,
+                            "before":x.get(key),"present":key in y,"value":deepcopy(y.get(key))})
+    am={k:v for k,v in a.items() if k!="sheets"}; bm={k:v for k,v in b.items() if k!="sheets"}
+    if am!=bm: ops.append({"op":"set_workbook_metadata","before":am,"value":bm})
+    return {"$aijson":"1.0","kind":"workbook_patch","base_digest":workbook_digest(before),
+            "target_digest":workbook_digest(after),"operations":ops}
+
+def apply_workbook_patch(workbook: Workbook, patch: dict[str,Any], *, verify_target=True) -> Workbook:
+    if patch.get("$aijson")!="1.0" or patch.get("kind")!="workbook_patch": raise ValueError("expected AIJSON workbook_patch")
+    if workbook_digest(workbook)!=patch.get("base_digest"): raise PatchConflict("workbook base digest mismatch")
+    data=deepcopy(workbook.to_dict()["workbook"]); sheets=data["sheets"]
+    def sheet_by_id(sid):
+        for s in sheets:
+            if s["id"]==sid:return s
+        raise PatchConflict(f"sheet not found: {sid}")
+    for op in patch.get("operations",[]):
+        kind=op.get("op")
+        if kind=="add_sheet":
+            s=deepcopy(op["sheet"])
+            if any(x["id"]==s["id"] or x["name"].casefold()==s["name"].casefold() for x in sheets): raise PatchConflict("sheet already exists")
+            sheets.append(s)
+        elif kind=="delete_sheet":
+            s=sheet_by_id(op["sheet_id"])
+            if s["name"]!=op["expected_name"]: raise PatchConflict("sheet identity changed")
+            sheets.remove(s)
+        elif kind=="rename_sheet":
+            s=sheet_by_id(op["sheet_id"])
+            if s["name"]!=op["from"]: raise PatchConflict("sheet rename precondition failed")
+            s["name"]=op["to"]
+        elif kind in {"set_cell","delete_cell"}:
+            s=sheet_by_id(op["sheet_id"]); current=_cells(s).get(op["address"])
+            if current!=op.get("before"): raise PatchConflict(f"cell precondition failed: {s['name']}!{op['address']}")
+            s["cells"]=[c for c in s.get("cells",[]) if c["address"]!=op["address"]]
+            if kind=="set_cell": s["cells"].append(deepcopy(op["cell"]))
+        elif kind=="set_sheet_property":
+            s=sheet_by_id(op["sheet_id"]); key=op["property"]
+            if s.get(key)!=op.get("before"): raise PatchConflict(f"sheet property precondition failed: {key}")
+            if op.get("present",True): s[key]=deepcopy(op.get("value"))
+            else: s.pop(key,None)
+        elif kind=="set_workbook_metadata":
+            current={k:v for k,v in data.items() if k!="sheets"}
+            if current!=op.get("before"): raise PatchConflict("workbook metadata precondition failed")
+            for key in list(data):
+                if key!="sheets": data.pop(key)
+            data.update(deepcopy(op["value"]))
+        else: raise ValueError(f"unsupported patch operation: {kind!r}")
+    result=Workbook.from_dict({"$aijson":"1.0","kind":"workbook","workbook":data})
+    if verify_target and workbook_digest(result)!=patch.get("target_digest"): raise PatchConflict("patch target digest mismatch")
+    return result
+
+def invert_workbook_patch(before: Workbook, patch: dict[str,Any]) -> dict[str,Any]:
+    return diff_workbooks(apply_workbook_patch(before,patch),before)

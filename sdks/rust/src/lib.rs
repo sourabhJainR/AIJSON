@@ -89,8 +89,10 @@ pub fn validate_workbook_json(input: &str) -> Result<(), String> {
     }
     let data = root.get("workbook").and_then(Value::as_object)
         .ok_or("workbook must be an object")?;
-    if data.get("version").and_then(Value::as_str).unwrap_or("1.0") != "1.0" {
-        return Err("unsupported workbook model version".into());
+    if let Some(version) = data.get("version") {
+        if version.as_str() != Some("1.0") {
+            return Err("workbook.version must be the string \"1.0\"".into());
+        }
     }
     if let Some(date_system) = data.get("date_system").and_then(Value::as_str) {
         if date_system != "1900" && date_system != "1904" {

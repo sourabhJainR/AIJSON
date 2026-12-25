@@ -312,6 +312,11 @@ def render_workbook_context(
                     omitted.append(f"{sheet.name}!{cell.address}")
 
     count, method = measure()
+    if max_tokens is not None and count > max_tokens:
+        raise ValueError(
+            f"fixed workbook metadata requires {count} {method} tokens, "
+            f"exceeding max_tokens={max_tokens}"
+        )
     report = {
         "tokens": count,
         "tokenizer": method,

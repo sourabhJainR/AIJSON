@@ -68,7 +68,7 @@ export function validateWorkbook(input: unknown): asserts input is Workbook {
   const root = input as Record<string, unknown>;
   if (root["$aijson"] !== "1.0" || root.kind !== "workbook" || !root.workbook || typeof root.workbook !== "object") throw new Error("expected AIJSON 1.0 workbook envelope");
   const data = root.workbook as Record<string, unknown>;
-  if (data.version !== undefined && data.version !== "1.0") throw new Error("unsupported workbook model version");
+  if (Object.prototype.hasOwnProperty.call(data, "version") && data.version !== "1.0") throw new Error("workbook.version must be the string \"1.0\"");
   if (data.date_system !== undefined && data.date_system !== "1900" && data.date_system !== "1904") throw new Error("invalid workbook date_system");
   if (!Array.isArray(data.sheets)) throw new Error("workbook.sheets must be an array");
   const ids = new Set<string>(), names = new Set<string>();
