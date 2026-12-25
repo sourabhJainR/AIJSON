@@ -87,7 +87,7 @@ def to_xls(workbook: Workbook, target: str | Path, *, strict: bool = False,
     if len(workbook.sheets) > 255:
         raise ValueError("BIFF8 supports at most 255 worksheets")
     output = xlwt.Workbook()
-    for sheet in workbook.sheets:
+    for sheet_index, sheet in enumerate(workbook.sheets, 1):
         cells = {}
         max_row = max_col = 0
         for cell in sheet.cells:
@@ -104,7 +104,7 @@ def to_xls(workbook: Workbook, target: str | Path, *, strict: bool = False,
             max_row, max_col = max(max_row, row), max(max_col, col)
         if max_row * max_col > max_cells:
             raise ValueError(f"worksheet {sheet.name!r} exceeds configured cell limit")
-        target_sheet = output.add_sheet(_safe_sheet_name(sheet.name, len(output._Workbook__worksheets) + 1))
+        target_sheet = output.add_sheet(_safe_sheet_name(sheet.name, sheet_index))
         for (row, col), cell in cells.items():
             if cell.formula is not None:
                 target_sheet.write(row, col, cell.formula.expression)
