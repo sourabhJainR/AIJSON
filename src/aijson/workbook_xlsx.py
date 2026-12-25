@@ -86,6 +86,13 @@ def _opaque_package_parts(path: str | Path) -> list[str]:
                         unsupported.append(name)
                 except ET.ParseError:
                     unsupported.append(name)
+            if name in {"xl/styles.xml", "xl/workbook.xml"}:
+                try:
+                    root = ET.fromstring(archive.read(name))
+                    if any(node.tag.rsplit("}", 1)[-1] == "extLst" for node in root.iter()):
+                        unsupported.append(name)
+                except ET.ParseError:
+                    unsupported.append(name)
             if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"):
                 try:
                     root = ET.fromstring(archive.read(name))
