@@ -316,6 +316,7 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
     results: dict[str, dict[str, dict[str, Any]]] = {}
     active: set[tuple[str, str]] = set()
     active_names: set[tuple[str, str]] = set()
+    structured_aliases: dict[str, RangeValue] = {}
     cells_by_sheet = {sheet.name.casefold(): {cell.address: cell for cell in sheet.cells}
                       for sheet in workbook.sheets}
     formula_count = sum(cell.formula is not None for sheet in workbook.sheets for cell in sheet.cells)
@@ -323,7 +324,13 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
         raise ValueError("workbook formula count exceeds configured limit")
     defined_names = workbook.defined_names
 
-    def rewrite(expression: str) -> str:
+    def rewrite(expression: str, current_sheet: str, current_address: str) -> str:
+        from .workbook_structured import iter_structured_references, structured_reference_cells
+        structured = {
+            start: (table_name, qualifier, column_name, end)
+            for table_name, qualifier, column_name, start, end
+            in iter_structured_references(expression)
+        }
         pattern = re.compile(
             r"'((?:[^']|'')+)'!\$?([A-Z]{1,3})\$?([1-9][0-9]*)"
             r"|([A-Za-z_][A-Za-z0-9_.]*)!\$?([A-Z]{1,3})\$?([1-9][0-9]*)",
@@ -332,6 +339,25 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
         output = []
         position = 0
         while position < len(expression):
+            if position in structured:
+                table_name, qualifier, column_name, end = structured[position]
+                try:
+                    target_sheet, addresses = structured_reference_cells(
+                        workbook, current_sheet=current_sheet, current_address=current_address,
+                        table_name=table_name, column_name=column_name, qualifier=qualifier)
+                    rows = []
+                    for target_address in addresses:
+                        item = calculate(target_sheet, target_address)
+                        if item.get("type") == "error":
+                            raise FormulaError(str(item.get("value")))
+                        rows.append((item.get("value"),))
+                    alias = f"_table_range_{len(structured_aliases)}"
+                    structured_aliases[alias.upper()] = RangeValue(tuple(rows))
+                    output.append(alias)
+                    position = end
+                    continue
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise FormulaError(str(exc)) from exc
             if expression[position] == '"':
                 end = position + 1
                 while end < len(expression):
@@ -387,7 +413,7 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
         active.add(key)
         try:
             expression = cell.formula.expression[1:] if cell.formula.expression.startswith("=") else cell.formula.expression
-            expression = rewrite(expression)
+            expression = rewrite(expression, sheet.name, address.upper())
 
             def resolve(reference: str):
                 if ":" in reference:
@@ -415,6 +441,8 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
                             values.append(item.get("value"))
                         rows.append(tuple(values))
                     return RangeValue(tuple(rows))
+                if reference.upper() in structured_aliases:
+                    return structured_aliases[reference.upper()]
                 target_sheet, target_address = decode(reference, sheet.name)
                 if _CELL_ADDRESS.fullmatch(target_address):
                     value = calculate(target_sheet, target_address)
@@ -438,7 +466,7 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True,
                     if not target:
                         raise FormulaError("#NAME?")
                     target = target[1:] if target.startswith("=") else target
-                    target = rewrite(target)
+                    target = rewrite(target, sheet.name, address.upper())
                     return _Parser(target, resolve).parse()
                 finally:
                     active_names.discard(name_key)
