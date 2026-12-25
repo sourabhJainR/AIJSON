@@ -392,8 +392,14 @@ def calculate_workbook(workbook, *, overwrite_cached: bool = True) -> dict[str, 
                     c1, c2 = _col(a.group(1)), _col(b.group(1))
                     if r2 < r1 or c2 < c1 or (r2-r1+1)*(c2-c1+1) > 100_000:
                         raise FormulaError("range is reversed or exceeds 100,000 cells")
-                    return [resolve(f"{_letters(col)}{row}") for row in range(r1, r2+1)
-                            for col in range(c1, c2+1)]
+                    values = []
+                    for row in range(r1, r2 + 1):
+                        for col in range(c1, c2 + 1):
+                            item = calculate(first_sheet, f"{_letters(col)}{row}")
+                            if item.get("type") == "error":
+                                raise FormulaError(str(item.get("value")))
+                            values.append(item.get("value"))
+                    return values
                 target_sheet, target_address = decode(reference, sheet.name)
                 if not _CELL_ADDRESS.fullmatch(target_address):
                     raise FormulaError(f"unknown name or invalid reference: {reference}")
