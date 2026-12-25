@@ -1,0 +1,46 @@
+{
+  "suite": "aijson-workbook-semantic-tasks-v1",
+  "description": "Provider-neutral labelled tasks for comparing workbook understanding. Run with fixed prompts, model versions and decoding settings.",
+  "tasks": [
+    {
+      "id": "hidden-row-analysis",
+      "category": "visibility",
+      "input": "workbook fixture: hidden row contains a material value",
+      "question": "What is the total including hidden rows, and which row is hidden?",
+      "expected": {
+        "includes_hidden_values": true,
+        "identifies_hidden_coordinate": true
+      },
+      "scoring": "exact structured fields"
+    },
+    {
+      "id": "formula-impact",
+      "category": "formula_lineage",
+      "input": "workbook fixture: input cell feeds two levels of formulas",
+      "question": "Which formula cells are transitively affected if the input changes?",
+      "expected": {
+        "affected_formulas": [
+          "Sheet1!B2",
+          "Sheet1!C2"
+        ]
+      },
+      "scoring": "set precision and recall"
+    },
+    {
+      "id": "layout-rendering",
+      "category": "rendering",
+      "input": "workbook fixture: frozen header, merged title, hidden column",
+      "question": "Describe the visible layout instructions without exposing hidden column values.",
+      "expected": {
+        "freeze_panes": "A2",
+        "merged_ranges": [
+          "A1:C1"
+        ],
+        "hidden_columns": [
+          "B"
+        ]
+      },
+      "scoring": "exact structured fields"
+    }
+  ]
+}

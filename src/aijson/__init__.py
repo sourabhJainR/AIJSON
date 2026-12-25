@@ -15,7 +15,8 @@ from .workbook import (
     WORKBOOK_MODEL_VERSION, Cell, ConversionIssue, ConversionReport, Formula, Sheet, Workbook,
 )
 from .workbook_xlsx import from_xlsx as read_workbook_xlsx, to_xlsx as write_workbook_xlsx
-from .workbook_calc import FormulaError, calculate_sheet
+from .workbook_calc import FormulaError, calculate_sheet, calculate_workbook
+from .formula_functions import FUNCTION_REGISTRY, formula_function_registry
 from .workbook_ops import (
     append_rows, filter_rows, get_cell, iter_range, set_formula, set_value,
     sort_rows, workbook_from_records, workbook_to_records,
@@ -32,7 +33,7 @@ __all__ = [
     "estimate_layout_tokens", "formula_dependencies",
     "WORKBOOK_MODEL_VERSION", "Workbook", "Sheet", "Cell", "Formula",
     "ConversionIssue", "ConversionReport", "read_workbook_xlsx", "write_workbook_xlsx",
-    "FormulaError", "calculate_sheet", "get_cell", "set_value", "set_formula",
+    "FormulaError", "calculate_sheet", "calculate_workbook", "FUNCTION_REGISTRY", "formula_function_registry", "get_cell", "set_value", "set_formula",
     "iter_range", "append_rows", "filter_rows", "sort_rows",
     "workbook_from_records", "workbook_to_records",
 ]
@@ -40,3 +41,25 @@ __all__ = [
 from .workbook_context import build_formula_graph, render_workbook_context
 
 __all__ += ["build_formula_graph", "render_workbook_context"]
+
+from .workbook_changes import PatchConflict, apply_workbook_patch, diff_workbooks, invert_workbook_patch, validate_workbook_patch, workbook_digest
+from .formula_intelligence import analyze_formula, analyze_workbook_formulas, formula_impact, plan_incremental_recalculation, tokenize_formula, translate_formula
+from .workbook_ods import from_ods as read_workbook_ods, to_ods as write_workbook_ods
+from .workbook_google_sheets import from_google_sheets as read_workbook_google_sheets, to_google_sheets as write_workbook_google_sheets
+from .workbook_interchange import (iter_delimited_rows, read_delimited_workbook, write_delimited_workbook, read_html_tables, write_html_table)
+from .workbook_xls import from_xls as read_workbook_xls, to_xls as write_workbook_xls
+from .workbook_workflows import query_range, profile_range, infer_schema, validate_range, preview_transform, approve_transform, explain_formula
+from .workbook_assistant import WorkbookProvider, GoogleSheetsConnector, propose_workbook_action
+from .workbook_capabilities import ADAPTER_CAPABILITIES, adapter_capabilities, conversion_loss_matrix
+__all__ += [
+    "PatchConflict", "apply_workbook_patch", "diff_workbooks", "invert_workbook_patch",
+    "validate_workbook_patch", "workbook_digest", "analyze_formula",
+    "analyze_workbook_formulas", "formula_impact", "plan_incremental_recalculation",
+    "tokenize_formula", "translate_formula", "read_workbook_ods", "write_workbook_ods",
+    "read_workbook_google_sheets", "write_workbook_google_sheets", "iter_delimited_rows",
+    "read_delimited_workbook", "write_delimited_workbook", "read_html_tables",
+    "write_html_table", "read_workbook_xls", "write_workbook_xls", "query_range",
+    "profile_range", "preview_transform", "approve_transform", "explain_formula",
+]
+
+__all__ += ["infer_schema", "validate_range", "WorkbookProvider", "GoogleSheetsConnector", "propose_workbook_action", "ADAPTER_CAPABILITIES", "adapter_capabilities", "conversion_loss_matrix"]

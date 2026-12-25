@@ -89,8 +89,10 @@ pub fn validate_workbook_json(input: &str) -> Result<(), String> {
     }
     let data = root.get("workbook").and_then(Value::as_object)
         .ok_or("workbook must be an object")?;
-    if data.get("version").and_then(Value::as_str).unwrap_or("1.0") != "1.0" {
-        return Err("unsupported workbook model version".into());
+    if let Some(version) = data.get("version") {
+        if version.as_str() != Some("1.0") {
+            return Err("workbook.version must be the string \"1.0\"".into());
+        }
     }
     if let Some(date_system) = data.get("date_system").and_then(Value::as_str) {
         if date_system != "1900" && date_system != "1904" {
@@ -179,6 +181,20 @@ mod workbook_conformance_tests {
         for vector in suite["vectors"].as_array().unwrap() {
             let payload = vector["workbook"].to_string();
             let result = validate_workbook_json(&payload);
+            assert_eq!(result.is_ok(), vector["valid"].as_bool().unwrap(), "{}", vector["name"]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod workbook_patch_conformance_tests {
+    use super::validate_workbook_patch_json;
+    #[test]
+    fn shared_patch_vectors() {
+        let suite: serde_json::Value = serde_json::from_str(include_str!("../../../conformance/vectors/workbook_patches.json")).unwrap();
+        for vector in suite["vectors"].as_array().unwrap() {
+            let payload = vector["patch"].to_string();
+            let result = validate_workbook_patch_json(&payload);
             assert_eq!(result.is_ok(), vector["valid"].as_bool().unwrap(), "{}", vector["name"]);
         }
     }

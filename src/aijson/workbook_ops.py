@@ -15,12 +15,12 @@ def get_cell(sheet: Sheet, address: str) -> Cell | None:
 
 def set_value(sheet: Sheet, address: str, value: Any, *, value_type: str | None = None,
               style_id: str | None = None) -> Cell:
-    """Set a typed value. None removes the sparse cell unless it has metadata."""
+    """Set a typed value while retaining existing presentation and cell metadata."""
     normalized = _validate_address(address)
     existing = get_cell(sheet, normalized)
-    if value is None and style_id is None:
-        if existing is not None:
-            sheet.cells.remove(existing)
+    if style_id is None and existing is not None:
+        style_id = existing.style_id
+    if value is None and existing is None and style_id is None:
         return Cell(normalized, value={"type": "blank", "value": None})
     if value_type is None:
         if isinstance(value, bool):
@@ -31,24 +31,35 @@ def set_value(sheet: Sheet, address: str, value: Any, *, value_type: str | None 
             value_type = "blank"
         else:
             value_type = "string"
-    replacement = Cell(normalized, value={"type": value_type, "value": value},
-                       style_id=style_id)
+    replacement = Cell(
+        normalized, value={"type": value_type, "value": value}, style_id=style_id,
+        hyperlink=existing.hyperlink if existing else None,
+        comment=existing.comment if existing else None,
+        extensions=dict(existing.extensions) if existing else {},
+    )
     if existing is None:
         sheet.cells.append(replacement)
     else:
-        index = sheet.cells.index(existing)
-        sheet.cells[index] = replacement
+        sheet.cells[sheet.cells.index(existing)] = replacement
     return replacement
 
 
 def set_formula(sheet: Sheet, address: str, expression: str, *,
                 cached_value: dict[str, Any] | None = None,
                 style_id: str | None = None) -> Cell:
+    """Set formula source while retaining existing presentation and cell metadata."""
     from .workbook import Formula
     normalized = _validate_address(address)
-    replacement = Cell(normalized, formula=Formula(expression, cached_value=cached_value),
-                       style_id=style_id)
     existing = get_cell(sheet, normalized)
+    if style_id is None and existing is not None:
+        style_id = existing.style_id
+    replacement = Cell(
+        normalized, formula=Formula(expression, cached_value=cached_value),
+        style_id=style_id,
+        hyperlink=existing.hyperlink if existing else None,
+        comment=existing.comment if existing else None,
+        extensions=dict(existing.extensions) if existing else {},
+    )
     if existing is None:
         sheet.cells.append(replacement)
     else:

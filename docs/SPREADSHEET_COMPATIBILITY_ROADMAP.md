@@ -83,3 +83,15 @@ Required cases include:
 ## Definition of Excel compatibility
 
 AIJSON should not claim to replace the Excel desktop application. It should aim to replace the workbook interchange layer with a cleaner open model and provide optional engines and adapters for editing, calculation and rendering. Compatibility claims must be feature-specific and backed by fixtures and round-trip tests.
+
+
+## Delivered in workbook-intelligence-interchange
+
+- Conflict-aware sparse workbook patches with base/target digests and inverse patches.
+- Formula tokenization, named-range recognition and supported A1 target resolution, structured/external-reference flags, volatility detection, fill translation, transitive impact and incremental recalculation planning.
+- ODS scalar-cell adapter and Google Sheets v4 resource JSON mapping.
+- Reproducible JSON/context/NDJSON/optional TOON size and parse benchmark plus labelled semantic task fixtures.
+
+## Explicit boundaries
+
+The ODS adapter is not full ODF fidelity. Google Sheets mapping is a resource projection, not a network client. Formula analysis is lexical and is not a complete Excel parser or calculation engine. Python currently owns patch application; TypeScript and Rust provide workbook model validation and shared conformance. The semantic task suite is supplied but has not been run against paid or hosted model APIs.
