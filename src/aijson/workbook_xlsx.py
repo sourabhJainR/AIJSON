@@ -218,6 +218,10 @@ def from_xlsx(source: str | Path, *, preserve_package: bool = True,
                     "print_options": _serialisable_values(ws.print_options),
                     "sheet_format": _serialisable_values(ws.sheet_format),
                     "sheet_properties": _xml_text(ws.sheet_properties),
+                    "sheet_view": _xml_text(ws.sheet_view),
+                    "print_area": str(ws.print_area) if ws.print_area else None,
+                    "print_title_rows": ws.print_title_rows,
+                    "print_title_cols": ws.print_title_cols,
                 },
                 drawings=[
                     {"kind": "chart", "chart_xml": ET.tostring(chart._write().to_tree(), encoding="unicode"),
@@ -318,6 +322,11 @@ def to_xlsx(workbook: Workbook, target: str | Path, *,
     if workbook.sheets:
         book.remove(book.active)
     book.epoch = openpyxl.utils.datetime.CALENDAR_MAC_1904 if workbook.date_system == "1904" else openpyxl.utils.datetime.CALENDAR_WINDOWS_1900
+    for key, value in workbook.calculation.items():
+        mapped = {"mode": "calcMode", "full_calc_on_load": "fullCalcOnLoad",
+                  "force_full_calc": "forceFullCalc"}.get(key, key)
+        if hasattr(book.calculation, mapped) and value is not None:
+            setattr(book.calculation, mapped, value)
     for key, value in workbook.properties.items():
         if hasattr(book.properties, key) and value is not None:
             setattr(book.properties, key, value)
