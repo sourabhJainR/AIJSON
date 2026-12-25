@@ -229,8 +229,9 @@ def evaluate_function(name: str, args: list[Any]) -> Any:
         if name == "DATE":
             year, month, day = map(lambda x: int(_number(x)), args[:3])
             year = year + 1900 if year < 1900 else year
-            base = dt.date(year, 1, 1)
-            normalized_year = year + (month - 1) // 12\n            normalized_month = (month - 1) % 12 + 1\n            return dt.date(normalized_year, normalized_month, 1) + dt.timedelta(days=day - 1)
+            normalized_year = year + (month - 1) // 12
+            normalized_month = (month - 1) % 12 + 1
+            return dt.date(normalized_year, normalized_month, 1) + dt.timedelta(days=day - 1)
         if name == "DATEVALUE": return _date(first)
         if name in {"YEAR", "MONTH", "DAY"}:
             value = _date(first)
