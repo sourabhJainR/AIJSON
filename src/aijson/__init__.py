@@ -49,6 +49,7 @@ from .workbook_google_sheets import from_google_sheets as read_workbook_google_s
 from .workbook_interchange import (iter_delimited_rows, read_delimited_workbook, write_delimited_workbook, read_html_tables, write_html_table)
 from .workbook_xls import from_xls as read_workbook_xls, to_xls as write_workbook_xls
 from .workbook_workflows import query_range, profile_range, preview_transform, approve_transform, explain_formula
+from .workbook_assistant import WorkbookProvider, GoogleSheetsConnector, propose_workbook_action
 __all__ += [
     "PatchConflict", "apply_workbook_patch", "diff_workbooks", "invert_workbook_patch",
     "validate_workbook_patch", "workbook_digest", "analyze_formula",
